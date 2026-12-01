@@ -110,6 +110,9 @@ interface CreditSubmissionTarget {
   proposalReceivedAt?: string;
   isWinner?: boolean;
   dispersedAt?: string;
+  creditId?: string | null;
+  isDisbursementConfirmed?: boolean;
+  disbursementStatus?: string;
   createdAt: string;
   institution?: {
     id: string;
@@ -404,11 +407,12 @@ export default function PendingRequests() {
     },
     onSuccess: () => {
       toast({
-        title: "Marcado como dispersado",
-        description: "El crédito ha sido marcado como dispersado y la comisión fue generada exitosamente",
+        title: "Dispersión registrada",
+        description: "Dispersión reportada. Falta confirmar el monto real para generar la comisión.",
       });
       invalidateAllCreditQueries(queryClient);
     },
+    onError: (error: any) => toast({title:"No se registró la dispersión",description:error.message || "Revisa el estado de la propuesta.",variant:"destructive"}),
   });
 
   const confirmDisbursementMutation = useMutation({
@@ -558,7 +562,17 @@ export default function PendingRequests() {
     return `${client.firstName || ""} ${client.lastName || ""}`.trim() || "Sin nombre";
   };
 
+  const getDisplayStatus = (target: CreditSubmissionTarget) =>
+    target.status === "dispersed" && target.isDisbursementConfirmed !== true
+      ? "disbursement_reported" : target.status;
+
   const getStatusBadge = (status: string) => {
+    if (status === "disbursement_reported") {
+      return <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800"><Clock className="w-3 h-3 mr-1" />Dispersión por confirmar</Badge>;
+    }
+    if (status === "dispersed") {
+      return <Badge variant="outline" className="bg-emerald-600 text-white"><CheckCircle className="w-3 h-3 mr-1" />Desembolso confirmado</Badge>;
+    }
     const config = targetStatusConfig[status as keyof typeof targetStatusConfig];
     if (!config) {
       return <Badge variant="secondary">{status}</Badge>;
@@ -653,7 +667,7 @@ export default function PendingRequests() {
       client?.type === filterClientType;
     
     const matchesStatus = filterStatus === "all" || 
-      group.targets.some(t => t.status === filterStatus);
+      group.targets.some(t => getDisplayStatus(t) === filterStatus);
     
     const matchesInstitution = filterInstitution === "all" || 
       group.targets.some(t => t.institution?.name === filterInstitution);
@@ -671,7 +685,8 @@ export default function PendingRequests() {
   // Helper to get predominant status for a submission
   const getPredominantStatus = (targets: CreditSubmissionTarget[]) => {
     const statusCounts = targets.reduce((acc, t) => {
-      acc[t.status] = (acc[t.status] || 0) + 1;
+      const status = getDisplayStatus(t);
+      acc[status] = (acc[status] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
     
@@ -856,7 +871,8 @@ export default function PendingRequests() {
                     <SelectItem value="sent">Enviada (histórica)</SelectItem>
                     <SelectItem value="institution_approved">Propuesta Recibida</SelectItem>
                     <SelectItem value="selected_winner">Seleccionada</SelectItem>
-                    <SelectItem value="dispersed">Dispersada</SelectItem>
+                    <SelectItem value="disbursement_reported">Dispersión por confirmar</SelectItem>
+                    <SelectItem value="dispersed">Desembolso confirmado</SelectItem>
                     <SelectItem value="rejected">Rechazada</SelectItem>
                   </SelectContent>
                 </Select>
@@ -1061,7 +1077,7 @@ export default function PendingRequests() {
                                       </div>
                                     </div>
                                     <div className="flex items-center gap-2">
-                                      {getStatusBadge(target.status)}
+                                      {getStatusBadge(getDisplayStatus(target))}
                                       {/* PDF institucional no disponible en MVP: requiere divulgación aprobada. */}
                                     </div>
                                   </div>
@@ -1307,15 +1323,16 @@ export default function PendingRequests() {
                                         c.creditId === (target as any).creditId || 
                                         (target.id && c.targetId === target.id)
                                       );
-                                      const isPaid = targetComm?.status === 'paid';
-                                      const isPending = targetComm && targetComm.status !== 'paid';
+                                      const confirmed = target.isDisbursementConfirmed === true;
+                                      const isPaid = confirmed && targetComm?.status === 'paid';
+                                      const isPending = confirmed && targetComm && targetComm.status !== 'paid';
 
                                       return (
                                         <div className="bg-emerald-50/50 p-3.5 rounded-xl border border-emerald-200/80 space-y-2.5">
                                           <div className="flex items-center justify-between flex-wrap gap-2">
                                             <p className="font-semibold text-emerald-900 flex items-center gap-1.5 text-xs">
                                               <CheckCircle className="w-4 h-4 text-emerald-600" />
-                                              Dispersado el {target.dispersedAt ? new Date(target.dispersedAt).toLocaleDateString('es-ES') : 'Recientemente'}
+                                              {confirmed ? "Desembolso confirmado" : "Dispersión reportada"} {target.dispersedAt ? "· " + new Date(target.dispersedAt).toLocaleDateString('es-MX') : ""}
                                             </p>
                                             {isPaid ? (
                                               <Badge className="bg-emerald-700 text-white font-medium text-2xs">
@@ -1330,15 +1347,16 @@ export default function PendingRequests() {
                                             ) : (
                                               <div className="flex items-center gap-2 flex-wrap">
                                                 <Badge variant="outline" className="text-emerald-700 border-emerald-300 text-2xs">
-                                                Dispersión Registrada
+                                                {confirmed ? "Comisión no localizada" : "Pendiente de confirmación"}
                                               </Badge>
-                                                {user?.role === 'super_admin' && (
+                                                {!confirmed && target.isWinner && user?.role === 'super_admin' && (
                                                   <Button
                                                     size="sm"
                                                     className="h-6 text-2xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white shadow-xs px-2"
                                                     onClick={() => {
+                                                      setConfirmationNotes("");
+                                                      setConfirmedAmountInput("");
                                                       setConfirmingTarget(target);
-                                                      setConfirmedAmountInput(String(target.institutionProposal?.approvedAmount || ""));
                                                     }}
                                                     data-testid={`button-confirm-disbursement-${target.id}`}
                                                   >
@@ -1350,7 +1368,7 @@ export default function PendingRequests() {
                                             )}
                                           </div>
 
-                                          {targetComm && (
+                                          {confirmed && targetComm && (
                                             <div className="bg-white p-3 rounded-lg border border-emerald-100 flex items-center justify-between flex-wrap gap-3 shadow-2xs">
                                               <div className="text-xs">
                                                 <span className="text-slate-400 font-medium block text-2xs uppercase tracking-wider">Comisión {targetComm.commissionType === 'apertura' ? 'de Apertura' : ''} del Bróker:</span>
@@ -1706,6 +1724,9 @@ export default function PendingRequests() {
               </DialogContent>
             </Dialog>
 
+          </>
+        )}
+
             {/* LEG-10: manual, evidence-linked company signer authority review.
                 OTP alone must never be treated as proof of powers of attorney. */}
             <Dialog open={!!clientConsentReviewTarget}
@@ -1796,7 +1817,13 @@ export default function PendingRequests() {
             </Dialog>
 
             {/* Modal Confirmación de Desembolso Expresa (Super Admin) */}
-            <Dialog open={!!confirmingTarget} onOpenChange={(open) => !open && setConfirmingTarget(null)}>
+            <Dialog open={!!confirmingTarget && user?.role === "super_admin"} onOpenChange={(open) => {
+              if (!open && !confirmDisbursementMutation.isPending) {
+                setConfirmingTarget(null);
+                setConfirmedAmountInput("");
+                setConfirmationNotes("");
+              }
+            }}>
               <DialogContent className="max-w-md">
                 <DialogHeader>
                   <DialogTitle className="text-base font-bold flex items-center gap-2">
@@ -1856,12 +1883,12 @@ export default function PendingRequests() {
                   <Button
                     size="sm"
                     className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium"
-                    disabled={confirmDisbursementMutation.isPending || !confirmedAmountInput || parseFloat(confirmedAmountInput) <= 0}
+                    disabled={confirmDisbursementMutation.isPending || !confirmedAmountInput || !Number.isFinite(Number(confirmedAmountInput)) || Number(confirmedAmountInput) <= 0}
                     onClick={() => {
-                      if (confirmingTarget && confirmedAmountInput) {
+                      if (confirmingTarget && user?.role === "super_admin" && Number.isFinite(Number(confirmedAmountInput)) && Number(confirmedAmountInput) > 0 && !confirmDisbursementMutation.isPending) {
                         confirmDisbursementMutation.mutate({
                           targetId: confirmingTarget.id,
-                          confirmedAmount: parseFloat(confirmedAmountInput),
+                          confirmedAmount: Number(confirmedAmountInput),
                           notes: confirmationNotes || undefined,
                         });
                       }
@@ -1873,8 +1900,6 @@ export default function PendingRequests() {
                 </DialogFooter>
               </DialogContent>
             </Dialog>
-          </>
-        )}
       </MainLayout>
     );
   }
