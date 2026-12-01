@@ -89,6 +89,8 @@ jobs:
         run: node scripts/test-broker-network-ui.cjs
       - name: Financial offers and administrative activity component interactions (isolated DOM)
         run: node scripts/test-financieras-activity-ui.cjs
+      - name: Disbursement confirmation modal (isolated DOM)
+        run: node scripts/test-disbursement-confirmation-ui.cjs
       - name: Matching preview and comparison interactions (isolated DOM)
         run: node scripts/test-matching-unified-ui.cjs
       - name: Master V5 preview unit tests
