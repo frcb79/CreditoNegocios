@@ -9,6 +9,7 @@ import { registerLegalRoutes } from "../../server/legalRoutes";
 import { registerRoutes } from "../../server/routes";
 import { _testEmailStore } from "../../server/emailService";
 import { pool } from "../../server/db";
+import { externalProposalReviewNote } from "../../server/targetReviewTransitions";
 
 describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originación", () => {
   let app: express.Express;
@@ -627,6 +628,10 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
   });
 
   describe("Captura delegada y gestión externa", () => {
+    it("No sobrescribe una oferta previa aunque se vuelva a aprobar el destino", () => {
+      const approved = {status:"approved",reviewedBy:"admin-qa",reviewedAt:new Date(),institutionProposal:{approvedAmount:500000}};
+      expect(()=>externalProposalReviewNote(approved,"in_progress",{reviewedBy:"admin-qa",evidenceReference:"Folio QA"})).toThrow("EXTERNAL_PROPOSAL_ALREADY_RECORDED");
+    });
     it("Super Admin conserva al Master asignado, su tenant y la atribución histórica", async () => {
       const master = await createTestUser("master_broker", "Master Delegado QA");
       await formalizeUserViaOtp(master, [
@@ -658,7 +663,7 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
       expect(external.body.submission.brokerNotes).toContain("estado reportado, no validado");
       expect(external.body.targets).toHaveLength(1);
       expect(external.body.targets[0].status).toBe("pending_admin");
-      expect(await storage.getCredits(client.id)).toHaveLength(0);
+      expect(await storage.getCredits({clientId:client.id})).toHaveLength(0);
       const targetId = external.body.targets[0].id;
       const proposal = {approvedAmount:480000,interestRate:18,term:24,openingCommission:1,institutionProductId:offer.id,versionNumber:version.versionNumber};
       const review = {evidenceReference:"Folio de autorización QA",evidenceReviewed:true};
@@ -678,8 +683,9 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
       expect(recorded.body.adminNotes).toContain("Visto bueno QA");
       expect(recorded.body.adminNotes).toContain(review.evidenceReference);
       expect(recorded.body.institutionProposal).toMatchObject(proposal);
+      expect((await request(app).post(`/api/credit-submission-targets/${targetId}/confirm-disbursement`).send({confirmedAmount:450000})).status).toBe(400);
       expect((await request(app).post(url).send({...proposal,externalReview:review})).status).toBe(409);
-      expect(await storage.getCredits(client.id)).toHaveLength(0);
+      expect(await storage.getCredits({clientId:client.id})).toHaveLength(0);
       const outsider = await createTestUser("broker", "Broker Ajeno QA");
       const rejected = await request(app).post(`/api/clients/${client.id}/opportunities`).send({...payload,brokerId:outsider.id});
       expect(rejected.status).toBe(403);

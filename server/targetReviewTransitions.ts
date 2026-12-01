@@ -22,7 +22,7 @@ export interface ExternalProposalReview {
   evidenceReference: string;
 }
 export function externalProposalReviewNote(
-  target: { status?: string | null; reviewedBy?: string | null; reviewedAt?: unknown; adminNotes?: string | null; isWinner?: boolean | null; creditId?: string | null },
+  target: { status?: string | null; reviewedBy?: string | null; reviewedAt?: unknown; adminNotes?: string | null; isWinner?: boolean | null; creditId?: string | null; proposalReceivedAt?: unknown; institutionProposal?: unknown; institutionProductId?: string | null; versionNumber?: number | null },
   parentStatus: string | undefined,
   review: ExternalProposalReview,
   now = new Date()
@@ -30,6 +30,11 @@ export function externalProposalReviewNote(
   assertTargetReviewMutable(target);
   if (target.status !== "approved" || !target.reviewedBy || !target.reviewedAt) {
     throw new Error("EXTERNAL_PROPOSAL_REQUIRES_APPROVAL");
+  }
+  // Re-approving a target must not allow the shortcut to overwrite earlier economics.
+  if (target.proposalReceivedAt || target.institutionProductId || target.versionNumber != null ||
+      (target.institutionProposal && typeof target.institutionProposal === "object" && Object.keys(target.institutionProposal).length > 0)) {
+    throw new Error("EXTERNAL_PROPOSAL_ALREADY_RECORDED");
   }
   if (!parentStatus || ["cancelled","completed"].includes(parentStatus)) {
     throw new Error("REQUEST_CLOSED");

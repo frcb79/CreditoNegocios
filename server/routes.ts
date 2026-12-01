@@ -11501,7 +11501,7 @@ function maskCLABE(clabe?: string | null): string | null {
         externalNotes = "[Gestión externa — estado reportado, no validado: " + labels[parsed.data.reportedStatus] + "]\nReferencia: " + parsed.data.evidenceReference
           + (typeof req.body.brokerNotes === "string" && req.body.brokerNotes.trim() ? "\n" + req.body.brokerNotes.trim() : "");
       }
-      const captureClient = await storage.getClient(req.body.clientId);
+      const captureClient = typeof req.body.clientId === "string" && req.body.clientId.trim() ? await storage.getClient(req.body.clientId) : undefined;
       const assignedOwner = ['admin','super_admin'].includes(user.role) && captureClient?.brokerId ? await storage.getUser(captureClient.brokerId) : undefined;
       const delegatedId = req.body.brokerId || (assignedOwner && ['broker','master_broker'].includes(assignedOwner.role) ? assignedOwner.id : undefined);
       const originationCheck = await validateCommercialOriginationAndFormalization({
