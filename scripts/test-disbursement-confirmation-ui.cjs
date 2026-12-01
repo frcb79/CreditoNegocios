@@ -10,11 +10,10 @@ build.onLoad({filter:/.*/,namespace:"fixture"},args=>({loader:"jsx",resolveDir:p
 const dom=new JSDOM('<!doctype html><html><body><div id="root"></div><script>'+bundle.outputFiles[0].text.replace(/<\/script/gi,"<\\/script")+'</script></body></html>',{url:"https://qa.example.test",runScripts:"dangerously",pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.Response=Response;w.TextEncoder=TextEncoder;w.ResizeObserver=class{observe(){}unobserve(){}disconnect(){}};w.HTMLElement.prototype.scrollIntoView=function(){};w.matchMedia=()=>({matches:false,addListener(){},removeListener(){}});}});
 const w=dom.window,d=w.document;d.querySelectorAll("script").forEach(e=>e.remove());
 const pause=()=>new Promise(r=>setTimeout(r,35)),text=()=>d.body.textContent,byId=id=>d.querySelector('[data-testid="'+id+'"]');
-async function waitFor(fn,label){for(let i=0;i<250;i++){if(fn())return;await pause()}throw Error(label+" "+text().slice(-1800)+" "+errors.join("
-"))}
+async function waitFor(fn,label){for(let i=0;i<250;i++){if(fn())return;await pause()}throw Error(label+" "+text().slice(-1800)+" "+errors.join("\n"))}
 async function click(el){assert(el);el.click();await pause()}
 async function input(el,value){Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,"value").set.call(el,value);el.dispatchEvent(new w.Event("input",{bubbles:true}));await pause()}
-(async()=>{
+await (async()=>{
  await waitFor(()=>text().includes("Dispersión por confirmar"),"reported target");
  await click([...d.querySelectorAll("button")].find(e=>e.textContent.includes("Ver 1 financiera")));
  await waitFor(()=>byId("button-confirm-disbursement-qa-target"),"confirm button");
@@ -32,8 +31,7 @@ async function input(el,value){Object.getOwnPropertyDescriptor(w.HTMLInputElemen
  for(const p of posts){assert.equal(p.url,"/api/credit-submission-targets/qa-target/confirm-disbursement");assert.equal(p.body.confirmedAmount,450000)}
  assert(w.qaCalls.filter(x=>x.url==="/api/commissions"&&x.method==="GET").length>=2);
  assert(!byId("button-confirm-disbursement-qa-target"));
- assert.equal(errors.length,0,errors.join("
-"));
+ assert.equal(errors.length,0,errors.join("\n"));
  console.log("PASS: modal independent, actual amount required, exact amount posted, visible error and retry, confirmed status and commission refresh.");
 })();w.close();
 }
