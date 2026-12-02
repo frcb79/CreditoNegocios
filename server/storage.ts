@@ -5110,6 +5110,8 @@ export class MemStorage implements IStorage {
       ...targetData,
       id,
       status: targetData.status ?? "pending_admin",
+      // Match PostgreSQL default for targets that have not been selected.
+      isWinner: targetData.isWinner === undefined ? false : targetData.isWinner,
       creditId: targetData.creditId ?? null,
       reviewedBy: targetData.reviewedBy ?? null,
       adminNotes: targetData.adminNotes ?? null,
