@@ -335,6 +335,7 @@ export function auditCommissionPayout(comm: {
   amount?: string | number | null;
   brokerShare?: string | number | null;
   masterBrokerShare?: string | number | null;
+  appShare?: string | number | null;
   frozenAmount?: string | number | null;
   brokerId?: string | null;
   masterBrokerId?: string | null;
@@ -350,7 +351,9 @@ export function auditCommissionPayout(comm: {
     historicalMasterId && comm.brokerId && String(comm.brokerId) === String(historicalMasterId)
   );
 
-  const singleShare = masterBrokerShare > 0 ? masterBrokerShare : brokerShare > 0 ? brokerShare : grossAmount;
+  const present = (v: unknown) => v !== undefined && v !== null && String(v).trim() !== "";
+  const hasShares = present(comm.masterBrokerShare) || present(comm.brokerShare);
+  const singleShare = masterBrokerShare > 0 ? masterBrokerShare : brokerShare > 0 ? brokerShare : hasShares ? 0 : grossAmount;
   // El canal de pago lo determina la atribución histórica, no si la cuota propia del Master es positiva.
   const isMb = Boolean(historicalMasterId && !isMasterDirect);
 
@@ -359,7 +362,7 @@ export function auditCommissionPayout(comm: {
     ? singleShare
     : isMb
     ? brokerShare + masterBrokerShare
-    : brokerShare > 0
+    : present(comm.brokerShare)
     ? brokerShare
     : grossAmount;
 
@@ -388,6 +391,24 @@ export function auditCommissionPayout(comm: {
         notes: 'Crédito Negocios liquida al Master Bróker. La dispersión al Bróker de red es obligación posterior del Master.',
       }
     : null;
+
+  // Complete economics must reconcile before any approval or liquidation.
+  // Historical records without a stored platform share retain the frozen-payment check.
+  const values = [comm.amount, comm.brokerShare, comm.masterBrokerShare, comm.appShare];
+  const invalidValue = values.some(v => present(v) && (!Number.isFinite(Number(v)) || Number(v) < 0));
+  const inconsistentGross = present(comm.amount) && present(comm.appShare) && hasShares &&
+    Math.abs(grossAmount - expectedAmount - Number(comm.appShare)) >= 0.011;
+  if (invalidValue || inconsistentGross) {
+    return { payoutAmount: 0, expectedAmount, frozenAmount: isFrozenExplicit ? Number(comm.frozenAmount) : null,
+      hasDiscrepancy: true, discrepancyReason: "El bruto, las cuotas y el margen no concilian; requiere revisión financiera.",
+      isMasterDirect, beneficiaryShares, networkObligation };
+  }
+
+  if (isMasterDirect && masterBrokerShare > 0 && brokerShare > 0 && Math.abs(masterBrokerShare - brokerShare) > 0.01) {
+    return { payoutAmount: 0, expectedAmount, frozenAmount: isFrozenExplicit ? Number(comm.frozenAmount) : null,
+      hasDiscrepancy: true, discrepancyReason: "Cuotas incompatibles para un Master directo; requiere conciliación.",
+      isMasterDirect, beneficiaryShares, networkObligation };
+  }
 
   if (isFrozenExplicit) {
     const frozen = parseFloat(String(comm.frozenAmount));
@@ -421,7 +442,7 @@ export function auditCommissionPayout(comm: {
     }
 
     // Regla 3: Si difiere significativamente del cálculo reglamentario
-    if (!isMasterDirect && Math.abs(frozen - expectedAmount) > 0.01) {
+    if (Math.abs(frozen - expectedAmount) > 0.01) {
       return {
         payoutAmount: frozen,
         expectedAmount,
@@ -467,6 +488,7 @@ export function getCommissionPayoutAmount(
     amount?: string | number | null;
     brokerShare?: string | number | null;
     masterBrokerShare?: string | number | null;
+    appShare?: string | number | null;
     frozenAmount?: string | number | null;
     brokerId?: string | null;
     masterBrokerId?: string | null;
@@ -487,6 +509,50 @@ export function getCommissionPayoutAmount(
     );
   }
   return audit.payoutAmount;
+}
+
+
+// Canonical display of stored economics. Historical equal Master-direct
+// fields represent one beneficiary; never consult the mutable catalogue.
+export function projectCommissionEconomics(comm: any, credit: any, role?: string) {
+  const historicalMasterId = comm.masterBrokerId || credit?.originMasterBrokerId || null;
+  const audit = auditCommissionPayout({ ...comm, originMasterBrokerId: historicalMasterId });
+  const isMasterDirect = audit.isMasterDirect;
+  const num = (value: unknown): number | null => {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  };
+  const gross = num(comm.amount);
+  const masterShare = isMasterDirect ? audit.expectedAmount : num(comm.masterBrokerShare) ?? 0;
+  const brokerShare = isMasterDirect ? 0 : num(comm.brokerShare) ?? (historicalMasterId ? 0 : audit.expectedAmount);
+  const platformShare = num(comm.appShare);
+  const networkShare = Number((brokerShare + masterShare).toFixed(2));
+  const proposal = credit?.finalProposal || {};
+  const tranches = Array.isArray(proposal.disbursementTranches) ? proposal.disbursementTranches : [];
+  const tranche = [...tranches, proposal.disbursementConfirmation].find(t =>
+    t && t.commissionId === comm.id && t.status === "confirmed");
+  const base = num(tranche?.confirmedAmount);
+  const rate = (amount: number | null) => base !== null && base > 0 && amount !== null
+    ? Number((amount * 100 / base).toFixed(4)) : null;
+  const reconciled = gross !== null && platformShare !== null
+    ? Math.abs(gross - networkShare - platformShare) < 0.011 && !audit.hasDiscrepancy : null;
+  const canSeeNetwork = role !== "broker";
+  return {
+    isMasterDirect, baseDisbursedAmount: base, brokerShare,
+    masterShare: canSeeNetwork ? masterShare : undefined,
+    networkShare: canSeeNetwork ? networkShare : undefined,
+    payoutAmount: canSeeNetwork ? audit.payoutAmount : brokerShare,
+    brokerRate: isMasterDirect ? null : rate(brokerShare),
+    masterRate: canSeeNetwork && historicalMasterId ? rate(masterShare) : null,
+    networkRate: canSeeNetwork ? rate(networkShare) : null,
+    ...(role === "super_admin" ? {
+      grossAmount: gross, platformShare,
+      financialInstitutionRate: rate(gross), platformRate: rate(platformShare), reconciled,
+      offerId: comm.institutionProductId ?? credit?.institutionProductId ?? null,
+      versionNumber: comm.versionNumber ?? credit?.versionNumber ?? null,
+    } : {}),
+  };
 }
 
 export interface CascadingCommissionInput {
@@ -633,8 +699,13 @@ export async function calculateAndPersistCascadingCommission(params: CascadingCo
   if (resolvedIsMasterDirect) {
     // 1. Master Broker originador directo: cuota única
     masterBrokerAmount = (dispersedAmount * safeMasterRate) / 100;
-    brokerAmount = masterBrokerAmount;
+    brokerAmount = 0;
     ceilingRate = safeMasterRate;
+    if (ceilingRate > safeFinRate + 0.0001) {
+      throw new UnauthorizedDistributionError(
+        "[COM-19] La cuota del Master directo excede la tasa autorizada por la financiera.",
+        ceilingRate, safeFinRate);
+    }
   } else if (historicalMasterBrokerId) {
     // 2. Broker en red:
     // REGLA 3 (COM-23) y REGLA 5 (COM-20): Cálculo canónico obligatorio.
@@ -669,13 +740,12 @@ export async function calculateAndPersistCascadingCommission(params: CascadingCo
   }
 
   // Margen de plataforma
-  const platformNetRate = Math.max(0, safeFinRate - ceilingRate);
-  const appAmount = (dispersedAmount * platformNetRate) / 100;
-
-  // Importe total bruto otorgado por la financiera (COM-06)
-  const totalGrossAmount = resolvedIsMasterDirect
-    ? masterBrokerAmount + appAmount
-    : brokerAmount + masterBrokerAmount + appAmount;
+  // Conciliar en centavos con el bruto de la financiera.
+  const totalGrossAmount = Number(((dispersedAmount * safeFinRate) / 100).toFixed(2));
+  brokerAmount = Number(brokerAmount.toFixed(2));
+  masterBrokerAmount = Number(masterBrokerAmount.toFixed(2));
+  const appAmount = Number((totalGrossAmount - brokerAmount - masterBrokerAmount).toFixed(2));
+  if (appAmount < 0) throw new UnauthorizedDistributionError("[COM-19] Repartición en centavos excede el bruto autorizado.", ceilingRate, safeFinRate);
 
   // Tipo de comisión considerando multidispersión para evitar colisión en índice único (Regla 3)
   const resolvedCommissionType = dispersalIndex != null

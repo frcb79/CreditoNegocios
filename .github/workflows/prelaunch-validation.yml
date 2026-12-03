@@ -98,6 +98,10 @@ jobs:
         run: node scripts/test-disbursement-confirmation-ui.cjs
       - name: Matching preview and comparison interactions (isolated DOM)
         run: node scripts/test-matching-unified-ui.cjs
+      - name: Commission economics UI (isolated DOM)
+        run: node scripts/test-commission-economics-ui.cjs
+      - name: Commission economics and payout integrity regression
+        run: npx jest -c jest.config.cjs --runInBand --coverage=false --forceExit tests/unit/commission-payout-integrity.test.ts
       - name: Master V5 preview unit tests
         run: npx jest -c jest.config.cjs --runInBand tests/unit/master-v5-preview.test.ts tests/unit/master-v5-template-resolver.test.ts
 

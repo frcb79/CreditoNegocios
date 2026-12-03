@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "@jest/globals";
 import express from "express";
 import { storage } from "../../server/storage";
-import { getCommissionPayoutAmount, createCascadingCommissionRecord, auditCommissionPayout } from "../../server/routes";
+import { getCommissionPayoutAmount, createCascadingCommissionRecord, auditCommissionPayout, projectCommissionEconomics, calculateAndPersistCascadingCommission } from "../../server/routes";
 
 describe("P0 - Commission Payout Integrity & Master Direct Single Count", () => {
 
@@ -143,6 +143,45 @@ describe("P0 - Commission Payout Integrity & Master Direct Single Count", () => 
     });
   });
 
+  describe("Canonical economics projection and settlement", () => {
+    const direct = {id:"commission-qa", brokerId:"master", masterBrokerId:"master", amount:"17500.00", brokerShare:"7500.00", masterBrokerShare:"7500.00", appShare:"10000.00", status:"generated", versionNumber:3};
+    const credit = {amount:"600000", finalProposal:{disbursementTranches:[
+      {commissionId:"other",status:"confirmed",confirmedAmount:100000},
+      {commissionId:"commission-qa",status:"confirmed",confirmedAmount:500000}
+    ],disbursementConfirmation:{commissionId:"other",status:"confirmed",confirmedAmount:100000}}};
+    it("Historical direct master: reconciled without doubling, exact tranche not approved amount", () => {
+      const projected = projectCommissionEconomics(direct,credit,"super_admin");
+      expect(projected).toMatchObject({grossAmount:17500,brokerShare:0,masterShare:7500,networkShare:7500,payoutAmount:7500,platformShare:10000,baseDisbursedAmount:500000,financialInstitutionRate:3.5,masterRate:1.5,brokerRate:null,platformRate:2,reconciled:true});
+      expect(projectCommissionEconomics({...direct,brokerShare:"0.00"},credit,"super_admin")).toEqual(projected);
+    });
+    it("No fabricated rates and no internal economics in broker response", () => {
+      const projected = projectCommissionEconomics(direct,{amount:"500000"},"super_admin");
+      expect(projected.baseDisbursedAmount).toBeNull();
+      expect(projected.financialInstitutionRate).toBeNull();
+      const broker = projectCommissionEconomics(direct,credit,"broker");
+      expect(broker).not.toHaveProperty("grossAmount");
+      expect(broker).not.toHaveProperty("financialInstitutionRate");
+      expect(broker).not.toHaveProperty("platformShare");
+    });
+    it("Independent and network originations reconcile, including a zero Master differential", () => {
+      expect(projectCommissionEconomics({...direct,masterBrokerId:null,brokerId:"broker",brokerShare:"5750",masterBrokerShare:"0",appShare:"11750"},credit,"super_admin"))
+        .toMatchObject({brokerShare:5750,networkShare:5750,brokerRate:1.15,platformRate:2.35,reconciled:true});
+      expect(projectCommissionEconomics({...direct,brokerId:"network-broker",brokerShare:"7500",masterBrokerShare:"0"},credit,"super_admin"))
+        .toMatchObject({brokerShare:7500,masterShare:0,networkShare:7500,masterRate:0,reconciled:true});
+    });
+    it("Explicit zero shares do not become gross payout; incompatible duplicates and short freeze are blocked", () => {
+      expect(auditCommissionPayout({...direct,brokerShare:"0",masterBrokerShare:"0",appShare:"17500"})).toMatchObject({payoutAmount:0,hasDiscrepancy:false});
+      expect(auditCommissionPayout({...direct,appShare:"9000"})).toMatchObject({payoutAmount:0,hasDiscrepancy:true});
+      expect(auditCommissionPayout({...direct,brokerShare:"7000"}).hasDiscrepancy).toBe(true);
+      expect(auditCommissionPayout({...direct,frozenAmount:"7000"}).hasDiscrepancy).toBe(true);
+    });
+    it("Master-direct generation persists only one quota and cannot exceed lender rate", async () => {
+      const params = {credit:{id:"credit-qa",brokerId:"master",originMasterBrokerId:"master"},commissionType:"apertura",confirmedDisbursedAmount:500000,financieraRate:3.5,masterBrokerRate:1.5,brokerRate:1.15,previewOnly:true as const};
+      expect(await calculateAndPersistCascadingCommission(params)).toMatchObject({amount:"17500.00",brokerShare:"0.00",masterBrokerShare:"7500.00",appShare:"10000.00"});
+      await expect(calculateAndPersistCascadingCommission({...params,masterBrokerRate:4})).rejects.toThrow("excede");
+    });
+  });
+
   describe("2. createCascadingCommissionRecord generation and immutability", () => {
     it("generates Master Direct commission and preserves immutability against retroactive recalculation", async () => {
       const masterUser = await storage.createUser({
@@ -186,7 +225,7 @@ describe("P0 - Commission Payout Integrity & Master Direct Single Count", () => 
       expect(comm.masterBrokerId).toBe(masterUser.id);
       expect(comm.brokerId).toBe(masterUser.id);
       expect(parseFloat(comm.masterBrokerShare)).toBe(30000); // 3% of 1M
-      expect(parseFloat(comm.brokerShare)).toBe(30000);
+      expect(parseFloat(comm.brokerShare)).toBe(0);
 
       // Liquidable amount is strictly single share
       expect(getCommissionPayoutAmount(comm)).toBe(30000);
