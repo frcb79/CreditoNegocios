@@ -1996,7 +1996,7 @@ export default function Commissions() {
                 {/* Información Bancaria Pre-cargada */}
                 <div className="p-3 bg-gray-50 rounded-lg border border-gray-200 space-y-2 text-xs">
                   <p className="font-bold text-gray-700 uppercase tracking-wider text-[10px]">
-                    Cuenta Destino {selectedCommission.effectiveBankAccount?.beneficiaryType === 'master_broker' ? '(Master Broker - Se encarga de repartir a su Red)' : '(Bróker Directo)'}
+                    Cuenta Destino {selectedCommission.economics?.isMasterDirect ? '(Master originador directo)' : selectedCommission.effectiveBankAccount?.beneficiaryType === 'master_broker' ? '(Master Broker - Reparte a su red)' : '(Bróker Directo)'}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
