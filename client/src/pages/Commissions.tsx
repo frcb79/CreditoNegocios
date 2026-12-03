@@ -78,10 +78,17 @@ const commissionTypeLabels: Record<string, string> = {
   total: "Total",
 };
 
+const commissionLabel = (value: string | null | undefined) => {
+  const match = /^(.*)_parcial_(\d+)$/.exec(value || "");
+  return match ? `${commissionTypeLabels[match[1]] || match[1]} · Desembolso ${match[2]}`
+    : commissionTypeLabels[value || ""] || value || "Apertura";
+};
+
 export default function Commissions() {
   const { user } = useAuth();
   const canProcessPayments = user?.role === 'admin' || user?.role === 'super_admin';
   const isSuperAdmin = user?.role === 'admin' || user?.role === 'super_admin';
+  const showInternalEconomics = user?.role === 'super_admin';
   const isMasterBrokerRole = user?.role === 'master_broker';
   const isBrokerRole = user?.role === 'broker';
 
@@ -166,7 +173,7 @@ export default function Commissions() {
       invalidateAllCreditQueries(queryClient);
       toast({
         title: data.alreadyPaid ? "Comisión ya pagada" : "Dispersión procesada exitosamente",
-        description: `Se dispersó exitosamente por $${Number(data.commission?.payoutAmount || data.commission?.amount).toLocaleString('es-MX')} MXN.`,
+        description: `Se dispersó exitosamente por $${Number(data.commission?.payoutAmount ?? data.amount ?? 0).toLocaleString('es-MX')} MXN.`,
       });
       setSelectedCommission(null);
       setAccountNumber("");
@@ -341,18 +348,14 @@ export default function Commissions() {
     return matchesSearch && matchesStatus;
   });
 
-  // Helper for network payout (Option B: To Master Broker if exists, else to Broker)
-  const getPayoutAmount = (c: any): number => {
-    if (c.frozenAmount) return safeFloat(c.frozenAmount);
-    const isMasterDirect = c.masterBrokerId && String(c.brokerId) === String(c.masterBrokerId);
-    if (isMasterDirect) {
-      return safeFloat(c.masterBrokerShare) || safeFloat(c.brokerShare) || safeFloat(c.amount);
-    }
-    const isMb = c.masterBrokerId && safeFloat(c.masterBrokerShare) > 0;
-    return isMb 
-      ? (safeFloat(c.masterBrokerShare) + safeFloat(c.brokerShare)) 
-      : (safeFloat(c.brokerShare) || safeFloat(c.amount));
-  };
+  // One server read model for displayed and liquidable amounts.
+  const getPayoutAmount = (c: any): number => safeFloat(c?.economics?.payoutAmount ?? c?.payoutAmount);
+  const getBrokerShare = (c: any): number => safeFloat(c?.economics?.brokerShare);
+  const getMasterShare = (c: any): number => safeFloat(c?.economics?.masterShare);
+  const getNetworkShare = (c: any): number => safeFloat(c?.economics?.networkShare);
+  const getGross = (c: any): number => safeFloat(c?.economics?.grossAmount ?? c?.amount);
+  const formatRate = (rate: number | null | undefined) => rate == null ? "No disponible" : `${rate.toLocaleString('es-MX', {maximumFractionDigits:4})}%`;
+  const money = (value: number) => value.toLocaleString('es-MX', {minimumFractionDigits:2, maximumFractionDigits:2});
 
   // Super Admin figures
   const totalGrossFinancieras = useMemo(() => {
@@ -370,43 +373,35 @@ export default function Commissions() {
   }, [commissions]);
 
   // Master Broker figures
-  const mbGrossFromPlatform = useMemo(() => {
-    return commissions.reduce((sum, c) => {
-      const isMasterDirect = c.masterBrokerId && String(c.brokerId) === String(c.masterBrokerId);
-      if (isMasterDirect) {
-        return sum + (safeFloat(c.masterBrokerShare) || safeFloat(c.brokerShare) || safeFloat(c.amount));
-      }
-      return sum + safeFloat(c.masterBrokerShare) + safeFloat(c.brokerShare);
-    }, 0);
-  }, [commissions]);
+  const mbGrossFromPlatform = useMemo(() => commissions.reduce((sum, c) => sum + getNetworkShare(c), 0), [commissions]);
 
   const mbOwedToBrokers = useMemo(() => {
-    return commissions.reduce((sum, c) => sum + safeFloat(c.brokerShare), 0);
+    return commissions.reduce((sum, c) => sum + getBrokerShare(c), 0);
   }, [commissions]);
 
   const mbNetEarnings = useMemo(() => {
-    return commissions.reduce((sum, c) => sum + safeFloat(c.masterBrokerShare), 0);
+    return commissions.reduce((sum, c) => sum + getMasterShare(c), 0);
   }, [commissions]);
 
   const mbNetPending = useMemo(() => {
     return commissions
       .filter(c => ['pending', 'generated', 'approved', 'dispersing'].includes(c.status))
-      .reduce((sum, c) => sum + safeFloat(c.masterBrokerShare), 0);
+      .reduce((sum, c) => sum + getMasterShare(c), 0);
   }, [commissions]);
 
   const mbNetPaid = useMemo(() => {
-    return commissions.filter(c => c.status === 'paid').reduce((sum, c) => sum + safeFloat(c.masterBrokerShare), 0);
+    return commissions.filter(c => c.status === 'paid').reduce((sum, c) => sum + getMasterShare(c), 0);
   }, [commissions]);
 
   // Broker Direct figures
   const brokerTotalPending = useMemo(() => {
     return commissions
       .filter(c => ['pending', 'generated', 'approved', 'dispersing'].includes(c.status))
-      .reduce((sum, c) => sum + safeFloat(c.brokerShare || (c.masterBrokerShare ? '0' : c.amount)), 0);
+      .reduce((sum, c) => sum + getBrokerShare(c), 0);
   }, [commissions]);
 
   const brokerTotalPaid = useMemo(() => {
-    return commissions.filter(c => c.status === 'paid').reduce((sum, c) => sum + safeFloat(c.brokerShare || (c.masterBrokerShare ? '0' : c.amount)), 0);
+    return commissions.filter(c => c.status === 'paid').reduce((sum, c) => sum + getBrokerShare(c), 0);
   }, [commissions]);
 
   const brokerTotal = brokerTotalPending + brokerTotalPaid;
@@ -509,17 +504,17 @@ export default function Commissions() {
 
   // Master Broker commissions breakdown
   const mbCommissions = useMemo(() => {
-    return commissions.filter(c => safeFloat(c.masterBrokerShare) > 0 || c.masterBrokerId);
+    return commissions.filter(c => getMasterShare(c) > 0 || c.masterBrokerId);
   }, [commissions]);
-  const totalPaidToMB = mbCommissions.filter(c => c.status === 'paid').reduce((sum, c) => sum + safeFloat(c.masterBrokerShare || c.amount), 0);
-  const totalPendingToMB = mbCommissions.filter(c => c.status === 'pending').reduce((sum, c) => sum + safeFloat(c.masterBrokerShare || c.amount), 0);
+  const totalPaidToMB = mbCommissions.filter(c => c.status === 'paid').reduce((sum, c) => sum + getMasterShare(c), 0);
+  const totalPendingToMB = mbCommissions.filter(c => c.status === 'pending').reduce((sum, c) => sum + getMasterShare(c), 0);
 
   // Broker direct commissions breakdown
   const brokerCommissions = useMemo(() => {
-    return commissions.filter(c => safeFloat(c.brokerShare) > 0 || (!c.masterBrokerId && c.brokerId));
+    return commissions.filter(c => getBrokerShare(c) > 0 || (!c.masterBrokerId && c.brokerId));
   }, [commissions]);
-  const totalPaidToBrokers = brokerCommissions.filter(c => c.status === 'paid').reduce((sum, c) => sum + safeFloat(c.brokerShare || c.amount), 0);
-  const totalPendingToBrokers = brokerCommissions.filter(c => c.status === 'pending').reduce((sum, c) => sum + safeFloat(c.brokerShare || c.amount), 0);
+  const totalPaidToBrokers = brokerCommissions.filter(c => c.status === 'paid').reduce((sum, c) => sum + getBrokerShare(c), 0);
+  const totalPendingToBrokers = brokerCommissions.filter(c => c.status === 'pending').reduce((sum, c) => sum + getBrokerShare(c), 0);
 
   // Broker performance ranking (#13)
   const brokerRankings = useMemo(() => {
@@ -1213,26 +1208,26 @@ export default function Commissions() {
                           const isFailed = commission.status === 'failed';
                           const isCancelled = commission.status === 'cancelled';
 
-                          const brokerShare = safeFloat(commission.brokerShare || (commission.masterBrokerShare ? '0' : commission.amount));
-                          const masterBrokerShare = safeFloat(commission.masterBrokerShare);
-                          const appShare = safeFloat(commission.appShare);
-                          const totalGrossAmount = safeFloat(commission.amount);
-                          const isMb = commission.masterBrokerId && masterBrokerShare > 0;
-                          const payoutToNetwork = commission.frozenAmount 
-                            ? safeFloat(commission.frozenAmount)
-                            : (isMb ? (masterBrokerShare + brokerShare) : brokerShare);
+                          const brokerShare = getBrokerShare(commission);
+                          const masterBrokerShare = getMasterShare(commission);
+                          const appShare = safeFloat(commission.economics?.platformShare);
+                          const totalGrossAmount = getGross(commission);
+                          const isMasterDirect = commission.economics?.isMasterDirect === true;
+                          const isMb = Boolean(commission.masterBrokerId && !isMasterDirect);
+                          const payoutToNetwork = getPayoutAmount(commission);
 
                           // Profile specific commission amount protagonist
                           const isOwnCreditAsMB = isMasterBrokerRole && (commission.brokerId === user?.id || !commission.masterBrokerId);
                           const profileSpecificAmount = isBrokerRole 
                             ? brokerShare 
-                            : (isMasterBrokerRole ? (isOwnCreditAsMB ? brokerShare : masterBrokerShare) : payoutToNetwork);
+                            : (isMasterBrokerRole ? (isOwnCreditAsMB && !isMasterDirect ? brokerShare : masterBrokerShare) : payoutToNetwork);
 
                           const hasValidClabe = commission.effectiveBankAccount?.clabe && /^\d{18}$/.test(commission.effectiveBankAccount.clabe);
                           const clientObj = commission.client || commission.credit?.client;
                           const clientDisplayName = clientObj ? (clientObj.businessName || `${clientObj.firstName || ''} ${clientObj.lastName || ''}`.trim()) : 'Cliente';
-                          const creditAmount = safeFloat(commission.credit?.amount || commission.amount);
-                          const appliedRate = commission.brokerRate || commission.rate || commission.financialInstitutionRate || (isMasterBrokerRole ? commission.masterRate : null);
+                          const creditAmount = commission.economics?.baseDisbursedAmount ?? null;
+                          const appliedRate = isSuperAdmin ? commission.economics?.networkRate
+                            : isMasterBrokerRole && (isMasterDirect || !isOwnCreditAsMB) ? commission.economics?.masterRate : commission.economics?.brokerRate;
 
                           return (
                             <tr
@@ -1317,7 +1312,7 @@ export default function Commissions() {
                                             ? "bg-indigo-50 text-indigo-700 border-indigo-200/80"
                                             : "bg-slate-100 text-slate-700 border-slate-200/80"
                                         )}>
-                                          {isMb ? 'Master' : 'Directo'}
+                                          {isMasterDirect ? 'Master directo' : isMb ? 'Master · red' : 'Directo'}
                                         </span>
                                       </div>
                                       {isMb && (
@@ -1351,21 +1346,21 @@ export default function Commissions() {
                               {/* 4. Tipo / Origen */}
                               <td className="py-3 px-3 text-center">
                                 <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200/80 whitespace-nowrap">
-                                  {commissionTypeLabels[commission.commissionType || ""] || (commission.commissionType || "Apertura")}
+                                  {commissionLabel(commission.commissionType)}
                                 </span>
                               </td>
 
                               {/* 5. Monto Base Colocado */}
                               <td className="py-3 px-3 text-right">
                                 <span className="text-xs font-medium text-slate-600 whitespace-nowrap">
-                                  ${creditAmount.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                  {creditAmount == null ? 'Por verificar' : '$' + money(creditAmount)}
                                 </span>
                               </td>
 
                               {/* 6. Porcentaje Aplicado */}
                               <td className="py-3 px-2 text-center">
                                 <span className="text-xs font-semibold text-slate-500 font-mono">
-                                  {appliedRate !== null && appliedRate !== undefined ? `${appliedRate}%` : '—'}
+                                  {formatRate(appliedRate)}
                                 </span>
                               </td>
 
@@ -1845,15 +1840,11 @@ export default function Commissions() {
                 <div className="bg-primary/5 p-4 rounded-lg flex items-center justify-between">
                   <div>
                     <p className="text-xs text-neutral">
-                      {isSuperAdmin ? 'Total Financiera' : isMasterBrokerRole ? 'Tu Comisión Neta (Master)' : 'Tu Comisión'}
+                      {showInternalEconomics ? 'Total Financiera' : isSuperAdmin ? 'Importe a liquidar' : isMasterBrokerRole ? 'Tu Comisión Neta (Master)' : 'Tu Comisión'}
                     </p>
                     <p className="text-2xl font-bold text-primary">
-                      ${(isSuperAdmin 
-                        ? (safeFloat(viewingCommission.totalGrossAmount) || (safeFloat(viewingCommission.appShare) + safeFloat(viewingCommission.masterBrokerShare) + safeFloat(viewingCommission.brokerShare)) || safeFloat(viewingCommission.amount))
-                        : isMasterBrokerRole 
-                          ? (safeFloat(viewingCommission.masterBrokerShare) || safeFloat(viewingCommission.amount))
-                          : (safeFloat(viewingCommission.brokerShare) || safeFloat(viewingCommission.amount))
-                      ).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN
+                      ${money(showInternalEconomics ? getGross(viewingCommission) : isSuperAdmin ? getPayoutAmount(viewingCommission)
+                        : isMasterBrokerRole && viewingCommission.masterBrokerId ? getMasterShare(viewingCommission) : getBrokerShare(viewingCommission))} MXN
                     </p>
                   </div>
                   <Badge className={statusConfig[viewingCommission.status as keyof typeof statusConfig]?.badgeClass || "bg-gray-100 text-gray-800"}>
@@ -1864,7 +1855,7 @@ export default function Commissions() {
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between py-1 border-b">
                     <span className="text-neutral">Tipo de Comisión:</span>
-                    <span className="font-medium capitalize">{commissionTypeLabels[viewingCommission.commissionType || ""] || viewingCommission.commissionType || "Apertura"}</span>
+                    <span className="font-medium capitalize">{commissionLabel(viewingCommission.commissionType)}</span>
                   </div>
                   {viewingCommission.client && (
                     <div className="flex justify-between py-1 border-b">
@@ -1892,25 +1883,21 @@ export default function Commissions() {
                       <span className="font-semibold text-gray-900">${safeFloat(viewingCommission.credit.amount).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN</span>
                     </div>
                   )}
+                  <div className="flex justify-between py-1 border-b">
+                    <span className="text-neutral">Desembolso confirmado (base de comisión):</span>
+                    <span className="font-semibold">{viewingCommission.economics?.baseDisbursedAmount != null ? '$' + money(viewingCommission.economics.baseDisbursedAmount) + ' MXN' : 'Por verificar'}</span>
+                  </div>
                   <div className="bg-blue-50/50 p-2.5 rounded border border-blue-100 text-xs space-y-1">
                     <p className="font-bold text-blue-950 flex items-center gap-1">
-                      <Percent className="w-4 h-4 text-blue-700" /> Origen y Porcentajes de Comisión:
+                      <Percent className="w-4 h-4 text-blue-700" /> Tasas efectivamente aplicadas al desembolso
                     </p>
-                    <div className="flex justify-between text-blue-900">
-                      <span>• Tasa Pagada por Financiera a CN:</span>
-                      <span className="font-semibold">{viewingCommission.financialInstitutionRate || viewingCommission.rate || viewingCommission.financialInstitution?.commissionRates?.financiera?.apertura || '4.0'}%</span>
-                    </div>
-                    {safeFloat(viewingCommission.masterBrokerShare) > 0 && (
-                      <div className="flex justify-between text-blue-900">
-                        <span>• Tasa Asignada a Master Broker:</span>
-                        <span className="font-semibold">{viewingCommission.masterRate || viewingCommission.financialInstitution?.commissionRates?.masterBroker?.apertura || '3.0'}%</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between text-blue-900">
-                      <span>• Tasa Final Asignada al Bróker:</span>
-                      <span className="font-semibold">{viewingCommission.brokerRate || viewingCommission.brokerNetworkRate || viewingCommission.financialInstitution?.commissionRates?.broker?.apertura || '2.0'}%</span>
-                    </div>
+                    {showInternalEconomics && <div className="flex justify-between text-blue-900"><span>Financiera a CN</span><span className="font-semibold">{formatRate(viewingCommission.economics?.financialInstitutionRate)}</span></div>}
+                    {!isBrokerRole && viewingCommission.masterBrokerId && <div className="flex justify-between text-blue-900"><span>{viewingCommission.economics?.isMasterDirect ? 'Master originador directo' : 'Cuota neta Master Broker'}</span><span className="font-semibold">{formatRate(viewingCommission.economics?.masterRate)}</span></div>}
+                    {!viewingCommission.economics?.isMasterDirect && <div className="flex justify-between text-blue-900"><span>Cuota Bróker</span><span className="font-semibold">{formatRate(viewingCommission.economics?.brokerRate)}</span></div>}
+                    {showInternalEconomics && <div className="flex justify-between text-blue-900"><span>Margen CN</span><span className="font-semibold">{formatRate(viewingCommission.economics?.platformRate)}</span></div>}
+                    {showInternalEconomics && viewingCommission.economics?.versionNumber != null && <p className="text-blue-700">Oferta histórica · versión {viewingCommission.economics.versionNumber}</p>}
                   </div>
+                  {showInternalEconomics && viewingCommission.economics?.reconciled === false && <p className="text-sm text-red-700 font-semibold" role="alert">Discrepancia económica: revisar antes de aprobar o liquidar.</p>}
                   {viewingCommission.broker && (
                     <div className="flex justify-between py-1 border-b">
                       <span className="text-neutral">Broker:</span>
@@ -1928,65 +1915,14 @@ export default function Commissions() {
                     </div>
                   )}
 
-                  {/* Desglose de Repartición en Cascada */}
+                  {/* Master directo no tiene reparto a un segundo beneficiario. */}
                   <div className="bg-gray-50 p-3.5 rounded-lg border border-gray-200 text-xs space-y-2 mt-2">
-                    <p className="font-bold text-gray-800 flex items-center gap-1.5">
-                      <Network className="w-4 h-4 text-primary" />
-                      Desglose de Repartición (Cascada):
-                    </p>
-                    
-                    {isSuperAdmin && (
-                      <div className="space-y-1.5 bg-white p-2.5 rounded border border-gray-200">
-                        <div className="flex justify-between text-blue-950 font-semibold">
-                          <span>📥 Otorgado por Financiera:</span>
-                          <span>${(safeFloat(viewingCommission.totalGrossAmount) || (safeFloat(viewingCommission.appShare) + safeFloat(viewingCommission.masterBrokerShare) + safeFloat(viewingCommission.brokerShare))).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
-                        </div>
-                        <div className="flex justify-between text-amber-900">
-                          <span>📤 Dispersión a la Red:</span>
-                          <span>-${(safeFloat(viewingCommission.masterBrokerShare) + safeFloat(viewingCommission.brokerShare)).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
-                        </div>
-                        <div className="flex justify-between text-emerald-900 font-bold border-t pt-1">
-                          <span>💰 Margen Plataforma:</span>
-                          <span>${safeFloat(viewingCommission.appShare).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
-                        </div>
-                      </div>
-                    )}
-
-                    {isMasterBrokerRole && (
-                      <div className="space-y-1.5 bg-white p-2.5 rounded border border-gray-200">
-                        <div className="flex justify-between text-indigo-950 font-semibold">
-                          <span>📥 Ingreso Red de Plataforma:</span>
-                          <span>${(safeFloat(viewingCommission.masterBrokerShare) + safeFloat(viewingCommission.brokerShare)).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
-                        </div>
-                        <div className="flex justify-between text-amber-900">
-                          <span>📤 Repartición a Bróker:</span>
-                          <span>-${safeFloat(viewingCommission.brokerShare).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
-                        </div>
-                        <div className="flex justify-between text-emerald-900 font-bold border-t pt-1">
-                          <span>💰 Tu Ganancia Neta:</span>
-                          <span>${safeFloat(viewingCommission.masterBrokerShare).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="pt-1 text-[11px] text-gray-500 space-y-1 border-t">
-                      <div className="flex justify-between">
-                        <span>👤 Cuota Bróker:</span>
-                        <span className="font-semibold text-gray-700">${safeFloat(viewingCommission.brokerShare).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
-                      </div>
-                      {safeFloat(viewingCommission.masterBrokerShare) > 0 && (
-                        <div className="flex justify-between">
-                          <span>🌐 Cuota Master Bróker:</span>
-                          <span className="font-semibold text-gray-700">${safeFloat(viewingCommission.masterBrokerShare).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
-                        </div>
-                      )}
-                      {safeFloat(viewingCommission.appShare) > 0 && (
-                        <div className="flex justify-between">
-                          <span>🏢 Cuota Plataforma:</span>
-                          <span className="font-semibold text-gray-700">${safeFloat(viewingCommission.appShare).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
-                        </div>
-                      )}
-                    </div>
+                    <p className="font-bold text-gray-800 flex items-center gap-1.5"><Network className="w-4 h-4 text-primary" /> Desglose de Repartición</p>
+                    {showInternalEconomics && <div className="flex justify-between font-semibold"><span>Otorgado por Financiera:</span><span>${money(getGross(viewingCommission))} MXN</span></div>}
+                    {(isSuperAdmin || isMasterBrokerRole) && <div className="flex justify-between font-semibold"><span>{viewingCommission.economics?.isMasterDirect ? 'Cuota única Master directo' : 'Total a la red / asesor'}</span><span>${money(getNetworkShare(viewingCommission))} MXN</span></div>}
+                    {!viewingCommission.economics?.isMasterDirect && <div className="flex justify-between"><span>Cuota Bróker:</span><span>${money(getBrokerShare(viewingCommission))} MXN</span></div>}
+                    {!isBrokerRole && !viewingCommission.economics?.isMasterDirect && viewingCommission.masterBrokerId && <div className="flex justify-between"><span>Cuota neta Master:</span><span>${money(getMasterShare(viewingCommission))} MXN</span></div>}
+                    {showInternalEconomics && <div className="flex justify-between text-emerald-900 font-bold border-t pt-1"><span>Margen Plataforma:</span><span>${money(safeFloat(viewingCommission.economics?.platformShare))} MXN</span></div>}
                   </div>
                 </div>
 
@@ -2031,7 +1967,7 @@ export default function Commissions() {
                   <div>
                     <p className="text-xs text-neutral">Monto de Comisión a Dispersar:</p>
                     <p className="text-xl text-primary font-bold">
-                      ${safeFloat(selectedCommission.payoutAmount || selectedCommission.amount).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN
+                      ${getPayoutAmount(selectedCommission).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN
                     </p>
                   </div>
                   <Badge className="bg-blue-100 text-blue-800 border-blue-200">
@@ -2040,15 +1976,15 @@ export default function Commissions() {
                 </div>
 
                 {/* Desglose de Retención y Margen Plataforma para Super Admin */}
-                {(safeFloat(selectedCommission.totalGrossAmount) > 0 || safeFloat(selectedCommission.appShare) > 0) && (
+                {showInternalEconomics && (
                   <div className="bg-purple-50/70 border border-purple-200 p-2.5 rounded-lg text-xs space-y-1">
                     <div className="flex justify-between text-purple-950 font-semibold">
                       <span>Total Otorgado por Financiera:</span>
-                      <span>${safeFloat(selectedCommission.totalGrossAmount || (safeFloat(selectedCommission.appShare) + safeFloat(selectedCommission.payoutAmount || selectedCommission.amount))).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
+                      <span>${getGross(selectedCommission).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
                     </div>
                     <div className="flex justify-between text-amber-900">
                       <span>Monto a Dispersar a la Red:</span>
-                      <span>-${safeFloat(selectedCommission.payoutAmount || selectedCommission.amount).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
+                      <span>-${getPayoutAmount(selectedCommission).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
                     </div>
                     <div className="flex justify-between text-emerald-900 border-t border-purple-200/80 pt-1 font-bold">
                       <span>Margen de Ganancia Plataforma:</span>
@@ -2186,7 +2122,7 @@ export default function Commissions() {
               <div className="bg-emerald-50 p-3 rounded-lg border border-emerald-200">
                 <div className="flex justify-between font-bold text-emerald-950">
                   <span>Monto a Liquidar:</span>
-                  <span>${safeFloat(manualPaidCommission?.frozenAmount || manualPaidCommission?.payoutAmount || manualPaidCommission?.amount).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
+                  <span>${getPayoutAmount(manualPaidCommission).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN</span>
                 </div>
                 <p className="text-[11px] text-emerald-800 mt-1">
                   Beneficiario: {manualPaidCommission?.effectiveBeneficiary?.name || manualPaidCommission?.broker?.firstName || 'Broker'}

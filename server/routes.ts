@@ -123,6 +123,7 @@ import {
   ImmutableCommercialSnapshotError,
   type CommissionPayoutAuditResult,
   auditCommissionPayout,
+  projectCommissionEconomics,
   getCommissionPayoutAmount,
   resolveOfferVersionCommissionRates,
   calculateAndPersistCascadingCommission,
@@ -139,6 +140,7 @@ export {
   ImmutableCommercialSnapshotError,
   type CommissionPayoutAuditResult,
   auditCommissionPayout,
+  projectCommissionEconomics,
   getCommissionPayoutAmount,
   resolveOfferVersionCommissionRates,
   calculateAndPersistCascadingCommission,
@@ -6394,8 +6396,11 @@ function maskCLABE(clabe?: string | null): string | null {
                 isMasterBroker: false,
               } : null);
 
+          const economics = projectCommissionEconomics(comm, credit, user?.role);
           const baseComm: any = {
             ...comm,
+            economics,
+            baseDisbursedAmount: economics.baseDisbursedAmount,
             payoutAmount,
             hasFrozenDiscrepancy: audit.hasDiscrepancy,
             frozenDiscrepancyReason: audit.discrepancyReason,
@@ -6651,12 +6656,12 @@ function maskCLABE(clabe?: string | null): string | null {
       const auditLogs = await storage.getCommissionAuditLogs(id);
       const proposal = (credit?.finalProposal as any) || {};
       const disbursementConfirmation = proposal.disbursementConfirmation || null;
-      const baseDisbursedAmount = disbursementConfirmation?.confirmedAmount
-        ?? (credit as any)?.confirmedDisbursedAmount
-        ?? null;
+      const economics = projectCommissionEconomics(commission, credit, user?.role);
+      const baseDisbursedAmount = economics.baseDisbursedAmount;
 
       const detailedComm: any = {
         ...commission,
+        economics,
         payoutAmount,
         baseDisbursedAmount,
         hasFrozenDiscrepancy: audit.hasDiscrepancy,
@@ -6689,7 +6694,7 @@ function maskCLABE(clabe?: string | null): string | null {
         broker,
         masterBroker,
         rates: {
-          financiera: proposal?.commissionRates?.financiera ?? null,
+          financiera: isSuperAdmin ? proposal?.commissionRates?.financiera ?? null : undefined,
           broker: proposal?.commissionRates?.broker ?? null,
           masterBroker: proposal?.commissionRates?.masterBroker ?? null,
         },
