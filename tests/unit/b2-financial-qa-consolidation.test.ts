@@ -176,12 +176,12 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
         status: "approved",
       } as any);
 
+      // Commission.amount is the lender commission gross, never the credit principal.
       const commission = await storage.createCommission({
         creditId: credit.id,
         brokerId: broker.id,
         masterBrokerId: master.id,
-        amount: "500000.00",
-        totalCommission: "25000.00",
+        amount: "25000.00",
         brokerShare: "15000.00",
         masterBrokerShare: "5000.00",
         appShare: "5000.00",
@@ -245,8 +245,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
         creditId: credit.id,
         brokerId: broker.id,
         masterBrokerId: masterNoClabe.id,
-        amount: "500000.00",
-        totalCommission: "25000.00",
+        amount: "25000.00",
         brokerShare: "15000.00",
         masterBrokerShare: "5000.00",
         appShare: "5000.00",
@@ -293,8 +292,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
         creditId: credit.id,
         brokerId: broker.id,
         masterBrokerId: master.id,
-        amount: "1000000.00",
-        totalCommission: "50000.00",
+        amount: "50000.00",
         brokerShare: "35000.00",
         masterBrokerShare: "10000.00",
         appShare: "5000.00",
@@ -356,7 +354,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
       } as any);
       const commission = await storage.createCommission({
         creditId: credit.id, brokerId: broker.id, masterBrokerId: master.id,
-        amount: "100000.00", totalCommission: "3000.00",
+        amount: "3000.00",
         brokerShare: "2000.00", masterBrokerShare: "0.00", appShare: "1000.00",
         frozenAmount: "2000.00", status: "approved",
         approvedBy: admin.id, approvedAt: new Date(), commissionType: "apertura",
@@ -399,8 +397,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
       const commission = await storage.createCommission({
         creditId: credit.id,
         brokerId: brokerDirecto.id,
-        amount: "500000.00",
-        totalCommission: "25000.00",
+        amount: "25000.00",
         brokerShare: "20000.00",
         masterBrokerShare: "0.00",
         appShare: "5000.00",
@@ -460,8 +457,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
         creditId: credit.id,
         brokerId: masterDirecto.id,
         masterBrokerId: masterDirecto.id,
-        amount: "600000.00",
-        totalCommission: "30000.00",
+        amount: "30000.00",
         brokerShare: "0.00",
         masterBrokerShare: "25000.00",
         appShare: "5000.00",
@@ -627,8 +623,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
         creditId: credit.id,
         brokerId: broker.id,
         masterBrokerId: master.id,
-        amount: "500000.00",
-        totalCommission: "25000.00",
+        amount: "25000.00",
         brokerShare: "15000.00",
         masterBrokerShare: "5000.00",
         appShare: "5000.00",
@@ -669,7 +664,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
       } as any);
       const commission = await storage.createCommission({
         creditId: credit.id, brokerId: broker.id, masterBrokerId: master.id,
-        amount: "200000.00", brokerShare: "3000.00", masterBrokerShare: "0.00",
+        amount: "3000.00", brokerShare: "3000.00", masterBrokerShare: "0.00", appShare: "0.00",
         frozenAmount: "3000.00", status: "approved",
       } as any);
 
