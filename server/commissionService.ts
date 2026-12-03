@@ -335,6 +335,7 @@ export function auditCommissionPayout(comm: {
   amount?: string | number | null;
   brokerShare?: string | number | null;
   masterBrokerShare?: string | number | null;
+  appShare?: string | number | null;
   frozenAmount?: string | number | null;
   brokerId?: string | null;
   masterBrokerId?: string | null;
@@ -390,6 +391,18 @@ export function auditCommissionPayout(comm: {
         notes: 'Crédito Negocios liquida al Master Bróker. La dispersión al Bróker de red es obligación posterior del Master.',
       }
     : null;
+
+  // Complete economics must reconcile before any approval or liquidation.
+  // Historical records without a stored platform share retain the frozen-payment check.
+  const values = [comm.amount, comm.brokerShare, comm.masterBrokerShare, comm.appShare];
+  const invalidValue = values.some(v => present(v) && (!Number.isFinite(Number(v)) || Number(v) < 0));
+  const inconsistentGross = present(comm.amount) && present(comm.appShare) && hasShares &&
+    Math.abs(grossAmount - expectedAmount - Number(comm.appShare)) >= 0.011;
+  if (invalidValue || inconsistentGross) {
+    return { payoutAmount: 0, expectedAmount, frozenAmount: isFrozenExplicit ? Number(comm.frozenAmount) : null,
+      hasDiscrepancy: true, discrepancyReason: "El bruto, las cuotas y el margen no concilian; requiere revisión financiera.",
+      isMasterDirect, beneficiaryShares, networkObligation };
+  }
 
   if (isMasterDirect && masterBrokerShare > 0 && brokerShare > 0 && Math.abs(masterBrokerShare - brokerShare) > 0.01) {
     return { payoutAmount: 0, expectedAmount, frozenAmount: isFrozenExplicit ? Number(comm.frozenAmount) : null,
@@ -475,6 +488,7 @@ export function getCommissionPayoutAmount(
     amount?: string | number | null;
     brokerShare?: string | number | null;
     masterBrokerShare?: string | number | null;
+    appShare?: string | number | null;
     frozenAmount?: string | number | null;
     brokerId?: string | null;
     masterBrokerId?: string | null;

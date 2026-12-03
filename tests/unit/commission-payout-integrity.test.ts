@@ -170,7 +170,8 @@ describe("P0 - Commission Payout Integrity & Master Direct Single Count", () => 
         .toMatchObject({brokerShare:7500,masterShare:0,networkShare:7500,masterRate:0,reconciled:true});
     });
     it("Explicit zero shares do not become gross payout; incompatible duplicates and short freeze are blocked", () => {
-      expect(auditCommissionPayout({...direct,brokerShare:"0",masterBrokerShare:"0"}).payoutAmount).toBe(0);
+      expect(auditCommissionPayout({...direct,brokerShare:"0",masterBrokerShare:"0",appShare:"17500"})).toMatchObject({payoutAmount:0,hasDiscrepancy:false});
+      expect(auditCommissionPayout({...direct,appShare:"9000"})).toMatchObject({payoutAmount:0,hasDiscrepancy:true});
       expect(auditCommissionPayout({...direct,brokerShare:"7000"}).hasDiscrepancy).toBe(true);
       expect(auditCommissionPayout({...direct,frozenAmount:"7000"}).hasDiscrepancy).toBe(true);
     });
