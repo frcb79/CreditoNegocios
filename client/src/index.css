@@ -13,21 +13,23 @@
   --primary: hsl(210, 93%, 28%);
   --primary-foreground: hsl(0, 0%, 100%);
   --primary-dark: hsl(210, 93%, 22%);
-  --secondary: hsl(207, 98%, 50%);
+  --secondary: hsl(208, 55%, 27%);
   --secondary-foreground: hsl(0, 0%, 100%);
-  --muted: hsl(210, 20%, 94%);
-  --muted-foreground: hsl(215, 16%, 47%);
-  --accent: hsl(213, 66%, 60%);
-  --accent-foreground: hsl(0, 0%, 100%);
-  --destructive: hsl(0, 84%, 60%);
+  --muted: hsl(210, 40%, 96%);
+  --muted-foreground: hsl(212, 20%, 38%);
+  --accent: hsl(212, 72%, 94%);
+  --accent-foreground: hsl(210, 93%, 28%);
+  --destructive: hsl(0, 74%, 45%);
   --destructive-foreground: hsl(0, 0%, 100%);
-  --danger: hsl(0, 84%, 60%);
+  --danger: hsl(0, 74%, 45%);
   --border: hsl(214, 32%, 91%);
-  --input: hsl(214, 32%, 96%);
+  --input: hsl(214, 24%, 60%);
   --ring: hsl(210, 93%, 28%);
-  --success: hsl(160, 84%, 39%);
-  --warning: hsl(38, 92%, 50%);
-  --neutral: hsl(215, 16%, 47%);
+  --success: hsl(169, 100%, 25%);
+  --warning: hsl(32, 91%, 37%);
+  --neutral: hsl(212, 20%, 38%);
+  --brand-institutional: #1f476b;
+  --brand-commercial: #007f68;
   --chart-1: hsl(210, 93%, 28%);
   --chart-2: hsl(160, 84%, 39%);
   --chart-3: hsl(38, 92%, 50%);
@@ -44,7 +46,7 @@
   --font-sans: 'Inter', sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: Menlo, monospace;
-  --radius: 1.3rem;
+  --radius: 0.75rem;
   --shadow-2xs: 0px 2px 0px 0px hsl(221, 83%, 53% / 0.00);
   --shadow-xs: 0px 2px 0px 0px hsl(221, 83%, 53% / 0.00);
   --shadow-sm: 0px 2px 0px 0px hsl(221, 83%, 53% / 0.00), 0px 1px 2px -1px hsl(221, 83%, 53% / 0.00);
@@ -98,7 +100,7 @@
   --font-sans: 'Inter', sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: Menlo, monospace;
-  --radius: 1.3rem;
+  --radius: 0.75rem;
   --shadow-2xs: 0px 2px 0px 0px hsl(221, 83%, 53% / 0.00);
   --shadow-xs: 0px 2px 0px 0px hsl(221, 83%, 53% / 0.00);
   --shadow-sm: 0px 2px 0px 0px hsl(221, 83%, 53% / 0.00), 0px 1px 2px -1px hsl(221, 83%, 53% / 0.00);
@@ -192,14 +194,24 @@
 }
 
 /* Workspace responsive primitives: layout follows available content width, not viewport. */
-.cn-workspace-content { container: cn-content / inline-size; }
+.cn-workspace-content { container: cn-content / inline-size; min-width: 0; max-width: 100%; }
 .cn-workspace-content > main { min-width: 0; max-width: 100%; }
-.cn-workspace .cn-kpi-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); }
+@media (min-width: 1600px) {
+  .cn-workspace-content > main > * { max-width: 1480px; margin-inline: auto; width: 100%; }
+}
+.cn-sidebar-nav {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(30, 58, 95, 0.28) transparent;
+}
+.cn-sidebar-nav::-webkit-scrollbar { width: 5px; }
+.cn-sidebar-nav::-webkit-scrollbar-thumb { background: rgba(30, 58, 95, 0.25); border-radius: 9999px; }
+.cn-sidebar-nav::-webkit-scrollbar-track { background: transparent; }
+.cn-workspace .cn-kpi-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
 .cn-workspace .cn-kpi-grid > * { min-width: 0; }
-.cn-workspace .cn-kpi-grid .cn-kpi-value { overflow-wrap: anywhere; white-space: normal; overflow: visible; text-overflow: clip; }
+.cn-workspace .cn-kpi-grid .cn-kpi-value { overflow-wrap: anywhere; white-space: normal; overflow: visible; text-overflow: clip; font-variant-numeric: tabular-nums; }
 .cn-workspace .cn-dashboard-flow { grid-template-columns: minmax(0, 1fr); }
 .cn-workspace .cn-dashboard-flow > * { min-width: 0; grid-column: auto; }
-@container cn-content (min-width: 1100px) {
+@container cn-content (min-width: 1020px) {
   .cn-workspace .cn-dashboard-flow { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 }
 @container cn-content (max-width: 480px) {
@@ -220,25 +232,25 @@
   .cn-workspace .cn-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container cn-content (max-width: 960px) {
-  .cn-workspace :is(.cn-credit-table, .cn-client-table) { display: block; min-width: 0; width: 100%; }
-  .cn-workspace :is(.cn-credit-table, .cn-client-table) > thead { display: none; }
-  .cn-workspace :is(.cn-credit-table, .cn-client-table) > tbody { display: block; }
-  .cn-workspace :is(.cn-credit-table, .cn-client-table) > tbody > tr {
+  .cn-workspace :is(.cn-credit-table, .cn-client-table, .cn-commission-table) { display: block; min-width: 0; width: 100%; }
+  .cn-workspace :is(.cn-credit-table, .cn-client-table, .cn-commission-table) > thead { display: none; }
+  .cn-workspace :is(.cn-credit-table, .cn-client-table, .cn-commission-table) > tbody { display: block; }
+  .cn-workspace :is(.cn-credit-table, .cn-client-table, .cn-commission-table) > tbody > tr {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .75rem; padding: .75rem; height: auto;
   }
-  .cn-workspace :is(.cn-credit-table, .cn-client-table) > tbody > tr > td {
+  .cn-workspace :is(.cn-credit-table, .cn-client-table, .cn-commission-table) > tbody > tr > td {
     display: block; min-width: 0; padding: .25rem 0; text-align: left; overflow-wrap: anywhere;
   }
-  .cn-workspace :is(.cn-credit-table, .cn-client-table) > tbody > tr > td:first-child,
-  .cn-workspace :is(.cn-credit-table, .cn-client-table) > tbody > tr > td:last-child { grid-column: 1 / -1; }
+  .cn-workspace :is(.cn-credit-table, .cn-client-table, .cn-commission-table) > tbody > tr > td:first-child,
+  .cn-workspace :is(.cn-credit-table, .cn-client-table, .cn-commission-table) > tbody > tr > td:last-child { grid-column: 1 / -1; }
   .cn-workspace .cn-credit-label { display: block; }
-  .cn-workspace .cn-client-table td[data-label]:not(:first-child):not(:last-child)::before {
-    content: attr(data-label); display: block; font-size: .6875rem; font-weight: 500; color: var(--muted-foreground); margin-bottom: .125rem;
+  .cn-workspace :is(.cn-client-table, .cn-commission-table) td[data-label]:not(:first-child):not(:last-child)::before {
+    content: attr(data-label); display: block; font-size: .6875rem; font-weight: 600; color: var(--muted-foreground); margin-bottom: .125rem;
   }
-  .cn-workspace :is(.cn-credit-table, .cn-client-table) td .truncate { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-  .cn-workspace :is(.cn-credit-table, .cn-client-table) td .whitespace-nowrap { white-space: normal; }
+  .cn-workspace :is(.cn-credit-table, .cn-client-table, .cn-commission-table) td .truncate { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+  .cn-workspace :is(.cn-credit-table, .cn-client-table, .cn-commission-table) td .whitespace-nowrap { white-space: normal; }
   .cn-workspace .cn-client-table td:first-child > div > div { flex-wrap: wrap; }
-  .cn-workspace :is(.cn-credit-table, .cn-client-table) td:last-child button { min-height: 40px; min-width: 40px; }
+  .cn-workspace :is(.cn-credit-table, .cn-client-table, .cn-commission-table) td:last-child button { min-height: 40px; min-width: 40px; }
 }
 
 /* Desktop follow-up: fit content inside its own panel, not the viewport. */

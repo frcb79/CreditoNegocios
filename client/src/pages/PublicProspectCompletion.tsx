@@ -120,7 +120,7 @@ export function ProspectCompletionForm({ token, initialProfile, initialFinancing
           Con ellos compararemos alternativas publicadas que podrían ajustarse a tus necesidades.
         </p>
       </div>
-      <div className="grid grid-cols-3 gap-2 border-l border-blue-100 pl-3 text-center sm:gap-4 sm:pl-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:border-l md:border-blue-100 md:pl-6 text-center sm:gap-4">
         {([
           [Zap,"Evaluación preliminar","Rápida y sin compromiso"],
           [Layers,"Opciones a tu medida","Según tu perfil financiero"],
@@ -147,24 +147,24 @@ export function ProspectCompletionForm({ token, initialProfile, initialFinancing
             <SelectContent>{PRODUCT_OPTIONS.map(option=><SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>)}</SelectContent>
           </Select>
         </div>
-          <label className="space-y-2">
+          <div className="space-y-2">
             <Label htmlFor="prospect-requested-amount">Monto exacto solicitado (MXN) *</Label>
             <Input id="prospect-requested-amount" data-testid="prospect-financing-amount" type="number" inputMode="numeric"
               min={10000} max={1000000000000} step={1} value={amount} onChange={e=>setAmount(e.target.value)}
               placeholder="Ej. 1000000" />
-          </label>
-          <label className="space-y-2">
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="prospect-term-months">Plazo deseado en meses *</Label>
             <Input id="prospect-term-months" data-testid="prospect-financing-term" type="number" inputMode="numeric"
               min={1} max={360} step={1} value={termMonths} onChange={e=>setTermMonths(e.target.value)}
               placeholder="Ej. 36" />
-          </label>
-        <label className="space-y-2 block">
+          </div>
+        <div className="space-y-2 block">
           <Label htmlFor="prospect-purpose">Destino del financiamiento *</Label>
           <Textarea id="prospect-purpose" data-testid="prospect-financing-purpose" rows={2}
             maxLength={600} value={purpose} onChange={e=>setPurpose(e.target.value)}
             placeholder="Ej. Adquirir maquinaria, capital de trabajo, ampliación..." />
-        </label>
+        </div>
         </div>
         {product === "arrendamiento" && <div className="space-y-2">
           <Label>Tipo de activo que deseas arrendar *</Label>

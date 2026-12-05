@@ -572,7 +572,7 @@ export default function Commissions() {
           subtitle="Gestiona tus comisiones y pagos"
         />
         
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 overflow-y-auto overflow-x-hidden min-w-0 max-w-full">
           <div className="space-y-6">
             <div className="cn-kpi-grid grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-6">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -594,7 +594,7 @@ export default function Commissions() {
           subtitle="Gestiona tus comisiones y pagos"
         />
         
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 overflow-y-auto overflow-x-hidden min-w-0 max-w-full">
           <Card className="border-destructive/30 bg-destructive/5">
             <CardContent className="p-8 text-center space-y-4">
               <div className="w-12 h-12 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mx-auto">
@@ -623,7 +623,7 @@ export default function Commissions() {
         <ContextualHelpLink slug="donde-consulto-mis-comisiones" variant="quick" label="Ayuda rápida: Comisiones" />
       </Header>
         
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 overflow-y-auto overflow-x-hidden min-w-0 max-w-full">
           {/* Barra de Ayuda y Atribución */}
           <div className="mb-4 flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl px-4 py-2.5 shadow-xs flex-wrap gap-2">
             <span className="text-xs text-slate-500">
@@ -1000,9 +1000,9 @@ export default function Commissions() {
                   </div>
 
                   {/* Filter & Search Bar */}
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                    <div className="flex items-center gap-2 flex-1 max-w-lg">
-                      <div className="relative flex-1">
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2 border-t border-slate-100 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0 max-w-xl">
+                      <div className="relative flex-1 min-w-[180px]">
                         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                         <Input
                           placeholder="Buscar por ID, cliente, financiera o monto..."
@@ -1157,8 +1157,8 @@ export default function Commissions() {
                     </p>
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[950px] text-left border-collapse">
+                  <div className="overflow-x-auto w-full max-w-full">
+                    <table className="cn-commission-table w-full min-w-[920px] text-left border-collapse">
                       <thead>
                         <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 select-none">
                           {isSuperAdmin && (adminSubTab === 'por_aprobar' || adminSubTab === 'dispersion') && (
@@ -1238,7 +1238,7 @@ export default function Commissions() {
                             >
                               {/* Batch Checkbox (SA only in por_aprobar or dispersion) */}
                               {isSuperAdmin && (adminSubTab === 'por_aprobar' || adminSubTab === 'dispersion') && (
-                                <td className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                                <td data-label="Selección" className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
                                   <input
                                     type="checkbox"
                                     className="rounded text-primary focus:ring-primary h-3.5 w-3.5 cursor-pointer"
@@ -1263,7 +1263,7 @@ export default function Commissions() {
                               )}
 
                               {/* 1. Operación / Cliente */}
-                              <td className="py-3 px-4">
+                              <td data-label="Operación / Cliente" data-card-full="true" className="py-3 px-4">
                                 <div className="flex flex-col min-w-0 max-w-[190px]">
                                   <span 
                                     className="text-sm font-semibold text-slate-900 group-hover:text-primary transition-colors truncate"
@@ -1286,7 +1286,7 @@ export default function Commissions() {
                               </td>
 
                               {/* 2. Financiera */}
-                              <td className="py-3 px-3">
+                              <td data-label="Financiera" className="py-3 px-3">
                                 <div className="flex flex-col text-xs max-w-[140px]">
                                   <span className="font-medium text-slate-800 truncate" title={commission.financialInstitution?.name || 'Financiera'}>
                                     {commission.financialInstitution?.name || 'Financiera'}
@@ -1298,7 +1298,7 @@ export default function Commissions() {
                               </td>
 
                               {/* 3. Beneficiario Efectivo */}
-                              <td className="py-3 px-4">
+                              <td data-label="Beneficiario" className="py-3 px-4">
                                 <div className="flex flex-col text-xs max-w-[180px]">
                                   {isSuperAdmin ? (
                                     <>
@@ -1344,28 +1344,28 @@ export default function Commissions() {
                               </td>
 
                               {/* 4. Tipo / Origen */}
-                              <td className="py-3 px-3 text-center">
+                              <td data-label="Tipo / Origen" className="py-3 px-3 text-center">
                                 <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200/80 whitespace-nowrap">
                                   {commissionLabel(commission.commissionType)}
                                 </span>
                               </td>
 
                               {/* 5. Monto Base Colocado */}
-                              <td className="py-3 px-3 text-right">
+                              <td data-label="Monto Base" className="py-3 px-3 text-right">
                                 <span className="text-xs font-medium text-slate-600 whitespace-nowrap">
                                   {creditAmount == null ? 'Por verificar' : '$' + money(creditAmount)}
                                 </span>
                               </td>
 
                               {/* 6. Porcentaje Aplicado */}
-                              <td className="py-3 px-2 text-center">
+                              <td data-label="%" className="py-3 px-2 text-center">
                                 <span className="text-xs font-semibold text-slate-500 font-mono">
                                   {formatRate(appliedRate)}
                                 </span>
                               </td>
 
                               {/* 7. Monto Comisión (PROTAGONISTA) */}
-                              <td className="py-3 px-4 text-right">
+                              <td data-label="Comisión" className="py-3 px-4 text-right">
                                 <div className="flex flex-col items-end">
                                   <span className="text-sm font-bold text-slate-900 whitespace-nowrap">
                                     ${profileSpecificAmount.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -1383,7 +1383,7 @@ export default function Commissions() {
                               </td>
 
                               {/* 8. Estado */}
-                              <td className="py-3 px-3 text-center">
+                              <td data-label="Estado" className="py-3 px-3 text-center">
                                 <span 
                                   className={cn(
                                     "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap",
@@ -1396,7 +1396,7 @@ export default function Commissions() {
                               </td>
 
                               {/* 9. Fecha */}
-                              <td className="py-3 px-3 text-center">
+                              <td data-label="Fecha" className="py-3 px-3 text-center">
                                 <span 
                                   className="text-xs text-slate-500 whitespace-nowrap"
                                   title={commission.createdAt ? format(new Date(commission.createdAt), "dd/MM/yyyy HH:mm", { locale: es }) : undefined}
@@ -1406,7 +1406,7 @@ export default function Commissions() {
                               </td>
 
                               {/* 10. Acciones (1 Primaria + ... Menú Secundario) */}
-                              <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                              <td data-label="Acciones" className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                                 <div className="flex items-center justify-end gap-1.5">
                                   {/* Primary Actions based on role & status */}
                                   {isSuperAdmin && isGenerated && (

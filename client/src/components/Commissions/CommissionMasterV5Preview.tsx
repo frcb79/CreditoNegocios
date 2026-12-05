@@ -116,8 +116,8 @@ export default function CommissionMasterV5Preview() {
             {preview.prerequisite && (
               <Alert><AlertDescription>{preview.prerequisite}</AlertDescription></Alert>
             )}
-            <div className="border rounded-md max-h-60 overflow-y-auto">
-              <table className="w-full text-xs">
+            <div className="border rounded-md max-h-60 overflow-auto">
+              <table className="w-full min-w-[540px] text-xs">
                 <thead><tr className="border-b text-left">
                   <th className="p-2">Fila</th><th className="p-2">Financiera</th><th className="p-2">Oferta</th>
                   <th className="p-2">Recibe CN apertura (%)</th>

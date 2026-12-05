@@ -326,15 +326,15 @@ export default function Financieras() {
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 flex-1 md:max-w-md md:justify-end">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <div className="flex flex-wrap items-center gap-3 flex-1 md:max-w-2xl md:justify-end min-w-0">
+                <div className="relative flex-1 min-w-[220px]">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     placeholder="Buscar por nombre de financiera..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     data-testid="input-search-financieras"
-                    className="pl-9 h-9 text-xs placeholder:text-slate-400 border-slate-200 bg-slate-50/50 focus:bg-white transition-colors"
+                    className="pl-9 h-9 text-xs bg-card transition-colors"
                   />
                 </div>
 

@@ -69,7 +69,7 @@ function GuardedContent({
   if (allowedRoles && allowedRoles.length > 0) {
     if (!allowedRoles.includes(user.role)) {
       isAuthorized = false;
-      denialReason = `Este módulo requiere privilegios de: ${allowedRoles.join(", ")}.`;
+      denialReason = "Esta sección está reservada para perfiles con facultades de supervisión o administración.";
     }
   }
 
@@ -82,7 +82,7 @@ function GuardedContent({
         user.role !== 'super_admin' && user.role !== 'admin' && user.role !== 'master_broker';
       if (isNonOriginatorOnly) {
         isAuthorized = false;
-        denialReason = "El módulo de comisiones está reservado exclusivamente para originadores autorizados (canOriginate: true).";
+        denialReason = "El módulo de comisiones está disponible únicamente para cuentas habilitadas como originadores comerciales.";
       }
     }
 
@@ -95,7 +95,7 @@ function GuardedContent({
 
       if (!allowedModules.includes(requiredModule)) {
         isAuthorized = false;
-        denialReason = `Tu cuenta no tiene habilitado el módulo '${requiredModule}'. Contacta al administrador para solicitar acceso.`;
+        denialReason = "Tu cuenta no tiene habilitada esta sección actualmente. Si necesitas acceso, solicítalo a tu administrador.";
       }
     }
   }
@@ -103,22 +103,21 @@ function GuardedContent({
   if (!isAuthorized) {
     return (
       <MainLayout>
-        <div className="flex-1 space-y-6 p-4 md:p-8 pt-6">
-          <Header
-            title="Acceso Restringido"
-            subtitle="Control de Acceso Basado en Roles (RBAC)"
-          />
-
-          <div className="flex flex-col items-center justify-center min-h-[50vh] p-6 text-center">
-            <div className="w-16 h-16 rounded-full bg-destructive/10 border border-destructive/20 flex items-center justify-center mb-4 text-destructive shadow-sm">
-              <Lock className="w-8 h-8" />
+        <Header
+          title="Acceso restringido"
+          subtitle="Esta sección no está habilitada para tu perfil actual"
+        />
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+          <div className="flex flex-col items-center justify-center min-h-[50vh] p-6 text-center bg-card border border-border rounded-lg max-w-xl mx-auto">
+            <div className="w-14 h-14 rounded-full bg-destructive/10 border border-destructive/20 flex items-center justify-center mb-4 text-destructive">
+              <Lock className="w-7 h-7" />
             </div>
 
-            <h2 className="text-2xl font-bold tracking-tight text-foreground mb-2">
+            <h2 className="text-xl font-bold tracking-tight text-foreground mb-2">
               No tienes permisos para ver esta sección
             </h2>
 
-            <p className="text-muted-foreground max-w-md mb-6 text-sm">
+            <p className="text-muted-foreground max-w-md mb-6 text-sm leading-relaxed">
               {denialReason || "Tu perfil actual no cuenta con las autorizaciones necesarias para ingresar a esta ruta."}
             </p>
 
@@ -133,7 +132,7 @@ function GuardedContent({
               </Button>
             </div>
           </div>
-        </div>
+        </main>
       </MainLayout>
     );
   }

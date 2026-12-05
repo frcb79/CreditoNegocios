@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { Link } from "wouter";
-import { Bell, Plus } from "lucide-react";
+import { Bell, Plus, ArrowRight } from "lucide-react";
 
 interface HeaderProps {
   title: string;
@@ -10,6 +10,7 @@ interface HeaderProps {
     label: string;
     href?: string;
     onClick?: () => void;
+    icon?: "plus" | "arrow" | "none";
   };
   children?: React.ReactNode;
 }
@@ -18,12 +19,12 @@ export default function Header({ title, subtitle, action, children }: HeaderProp
   const { unreadCount } = useNotifications();
 
   return (
-    <header className="sticky top-0 z-30 bg-card border-b border-border/70 pl-14 sm:pl-16 lg:px-8 pr-4 min-h-[72px] py-2 flex items-center shadow-2xs">
+    <header className="sticky top-0 z-30 bg-card border-b border-border pl-14 sm:pl-16 lg:px-8 pr-4 min-h-[68px] py-2 flex items-center">
       <div className="cn-header-inner flex flex-wrap items-center justify-between gap-2 sm:gap-4 w-full min-w-0">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg sm:text-xl font-bold tracking-tight text-foreground break-words" data-testid="header-title">
+          <h1 className="text-lg sm:text-[21px] font-bold tracking-tight text-foreground break-words leading-snug" data-testid="header-title">
             {title}
-          </h2>
+          </h1>
           {subtitle && (
             <p className="text-muted-foreground text-xs sm:text-sm mt-0.5 break-words" data-testid="header-subtitle">
               {subtitle}
@@ -55,30 +56,37 @@ export default function Header({ title, subtitle, action, children }: HeaderProp
           {children}
 
           {/* Action Button */}
-          {action && (
-            action.href ? (
+          {action && (() => {
+            const iconType = action.icon ?? "plus";
+            const buttonInner = (
+              <>
+                {iconType === "plus" && <Plus className="h-3.5 w-3.5 mr-1.5" />}
+                {action.label}
+                {iconType === "arrow" && <ArrowRight className="h-3.5 w-3.5 ml-1.5" />}
+              </>
+            );
+            const btnClass = "bg-primary text-primary-foreground hover:bg-primary-dark shadow-sm min-h-11 sm:min-h-9 h-auto whitespace-normal text-xs font-semibold";
+            return action.href ? (
               <Link href={action.href}>
-                <Button 
+                <Button
                   size="sm"
-                  className="bg-primary text-primary-foreground hover:bg-primary-dark shadow-2xs min-h-11 sm:min-h-8 h-auto whitespace-normal text-xs font-medium"
+                  className={btnClass}
                   data-testid="header-action-button"
                 >
-                  <Plus className="h-3.5 w-3.5 mr-1.5" />
-                  {action.label}
+                  {buttonInner}
                 </Button>
               </Link>
             ) : (
-              <Button 
+              <Button
                 onClick={action.onClick}
                 size="sm"
-                className="bg-primary text-primary-foreground hover:bg-primary-dark shadow-2xs min-h-11 sm:min-h-8 h-auto whitespace-normal text-xs font-medium"
+                className={btnClass}
                 data-testid="header-action-button"
               >
-                <Plus className="h-3.5 w-3.5 mr-1.5" />
-                {action.label}
+                {buttonInner}
               </Button>
-            )
-          )}
+            );
+          })()}
         </div>
       </div>
     </header>
