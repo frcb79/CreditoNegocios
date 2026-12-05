@@ -177,7 +177,7 @@ export default function PublicCampaignLanding() {
               </label>
               {errorText && <p role="alert" className="text-sm text-destructive">{errorText}</p>}
               <Button type="submit" disabled={submitting || !validPhone || !privacyAccepted || !actualProduct || name.trim().length < 3}
-                className="w-full" data-testid="landing-submit">
+                className="w-full min-h-11 bg-[#007f68] hover:bg-[#006653] text-white font-semibold" data-testid="landing-submit">
                 {submitting ? "Enviando solicitud..." : "Enviar solicitud"}
               </Button>
               <p className="text-xs text-muted-foreground">Toda alternativa está sujeta a evaluación por la institución financiera.</p>

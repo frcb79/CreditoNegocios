@@ -220,7 +220,7 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
         </div>}
         {error && <p role="alert" className="text-sm text-red-700" data-testid="public-profile-error">{error}</p>}
         <div className="flex justify-center py-2">
-        <Button className="w-full sm:w-auto min-h-12 px-8 bg-blue-800 hover:bg-blue-900 text-white text-base shadow-md" type="submit"
+        <Button className="w-full sm:w-auto min-h-12 px-8 bg-[#007f68] hover:bg-[#006653] text-white text-base font-semibold rounded-[10px] shadow-md" type="submit"
           disabled={loading} data-testid="button-submit-client">
           {loading?<><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Analizando...</>:"Enviar y conocer mi evaluación preliminar"}
         </Button>

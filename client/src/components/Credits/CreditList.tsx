@@ -82,6 +82,22 @@ type UnifiedCreditItem = {
 
 import { hasReceivedInstitutionProposal } from "@shared/institutionProposalPresentation";
 
+const PIPELINE_STAGE_LABELS: Record<string, string> = {
+  en_revision: "En Revisión",
+  validacion: "Validación",
+  aprobacion: "Aprobación",
+  por_firmar: "Por Firmar",
+  dispersion: "Dispersión",
+};
+
+const PIPELINE_STAGE_STATUSES: Record<string, string[]> = {
+  en_revision: ["pending_admin", "draft", "returned_to_broker", "pending"],
+  validacion: ["submitted", "in_review", "validation", "sent_to_institutions", "proposals_received", "under_review"],
+  aprobacion: ["approved", "pre_approved", "winner_selected"],
+  por_firmar: ["winner_selected", "pending_signature", "contract_sent", "signing", "ready_for_signature"],
+  dispersion: ["dispersed", "partially_dispersed", "in_dispersion"],
+};
+
 export default function CreditList() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
@@ -91,6 +107,15 @@ export default function CreditList() {
 
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [stageFilter, setStageFilter] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    const stage = new URLSearchParams(window.location.search).get("stage");
+    return stage && PIPELINE_STAGE_STATUSES[stage] ? stage : null;
+  });
+  const [pendingOpenId, setPendingOpenId] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return new URLSearchParams(window.location.search).get("open");
+  });
   const [masterTab, setMasterTab] = useState<'direct' | 'network'>('direct');
   const [proposalCredit, setProposalCredit] = useState<Credit | null>(null);
   const [selectedSubmissionId, setSelectedSubmissionId] = useState<string | null>(null);
@@ -422,10 +447,19 @@ export default function CreditList() {
       } else if (!matchesStatus) {
         matchesStatus = item.status === filterStatus;
       }
+
+      let matchesStage = true;
+      if (stageFilter && PIPELINE_STAGE_STATUSES[stageFilter]) {
+        const allowed = PIPELINE_STAGE_STATUSES[stageFilter];
+        const summaryStatuses = item.statusSummary ? Object.keys(item.statusSummary.statusCounts) : [];
+        matchesStage =
+          allowed.includes(item.status) ||
+          summaryStatuses.some((st) => allowed.includes(st));
+      }
       
-      return matchesSearch && matchesStatus;
+      return matchesSearch && matchesStatus && matchesStage;
     });
-  }, [unifiedItems, searchTerm, filterStatus, isMasterBroker, masterTab, user?.id, clients]);
+  }, [unifiedItems, searchTerm, filterStatus, stageFilter, isMasterBroker, masterTab, user?.id, clients]);
 
   const getClientSubtitle = (clientId: string) => {
     const client = clients?.find(c => c.id === clientId);
@@ -543,6 +577,22 @@ export default function CreditList() {
     }
   };
 
+  useEffect(() => {
+    if (!pendingOpenId || unifiedItems.length === 0) return;
+    const match = unifiedItems.find(
+      (item) => String(item.id) === pendingOpenId || String(item.linkedSubmissionId || "") === pendingOpenId
+    );
+    if (match) {
+      handleItemClick(match);
+    }
+    setPendingOpenId(null);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("open");
+      window.history.replaceState({}, "", url.pathname + url.search);
+    }
+  }, [pendingOpenId, unifiedItems]);
+
   const toggleInstitution = (institutionId: string) => {
     const newExpanded = new Set(expandedInstitutions);
     if (newExpanded.has(institutionId)) {
@@ -612,13 +662,37 @@ export default function CreditList() {
 
         {/* Subheader / Toolbar */}
         <div className="p-3 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row gap-2 sm:gap-4 sm:items-center sm:justify-between bg-white">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <h2 className="text-base font-semibold text-slate-900 tracking-tight">
               Operaciones registradas
             </h2>
-            <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+            <span className="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 tabular-nums">
               {filteredItems.length}
             </span>
+            {stageFilter && PIPELINE_STAGE_LABELS[stageFilter] && (
+              <Badge
+                variant="outline"
+                className="gap-1.5 bg-[#05478a]/10 text-[#05478a] border-[#05478a]/25 text-xs font-medium py-0.5 px-2.5"
+                data-testid="active-stage-filter"
+              >
+                <span>Etapa: {PIPELINE_STAGE_LABELS[stageFilter]}</span>
+                <button
+                  type="button"
+                  aria-label="Quitar filtro de etapa"
+                  onClick={() => {
+                    setStageFilter(null);
+                    if (typeof window !== "undefined") {
+                      const url = new URL(window.location.href);
+                      url.searchParams.delete("stage");
+                      window.history.replaceState({}, "", url.pathname + url.search);
+                    }
+                  }}
+                  className="hover:text-[#033262] rounded-full p-0.5"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </Badge>
+            )}
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 sm:max-w-md">
@@ -629,11 +703,17 @@ export default function CreditList() {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 data-testid="input-search-credits"
-                className="pl-9 h-9 text-xs placeholder:text-slate-400 border-slate-200 bg-slate-50/50 focus:bg-white transition-colors"
+                className="pl-9 h-9 text-xs placeholder:text-slate-400 border-slate-200 bg-card transition-colors"
               />
             </div>
             <div className="w-28 sm:w-44 shrink-0">
-              <Select value={filterStatus} onValueChange={setFilterStatus}>
+              <Select
+                value={filterStatus}
+                onValueChange={(val) => {
+                  setFilterStatus(val);
+                  if (val !== "all" && stageFilter) setStageFilter(null);
+                }}
+              >
                 <SelectTrigger data-testid="select-credit-status" className="h-9 text-xs border-slate-200 bg-white">
                   <SelectValue placeholder="Estado" />
                 </SelectTrigger>

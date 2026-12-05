@@ -90,7 +90,7 @@ export function ProspectCompletionForm({ token, initialProfile, initialFinancing
             para que continúes con tu asesor.</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button className="w-full bg-blue-800 text-white hover:bg-blue-900"
+          <Button className="w-full bg-[#007f68] text-white hover:bg-[#006653]"
             data-testid="prospect-open-diagnosis"
             onClick={()=>{setReadyDialogOpen(false);setComplete(true);setProcessing(false);}}>
             Ver mi diagnóstico
@@ -99,13 +99,13 @@ export function ProspectCompletionForm({ token, initialProfile, initialFinancing
       </DialogContent>
     </Dialog>
     <div className={processing?"hidden":"space-y-5"} data-testid="prospect-completion-form">
-    <header className="overflow-hidden rounded-2xl bg-gradient-to-r from-[#0d376c] to-[#154c91] px-6 py-7 text-white shadow-sm sm:px-9"
+    <header className="overflow-hidden rounded-2xl bg-[#1f476b] px-6 py-7 text-white shadow-sm sm:px-9"
       data-testid="prospect-form-header">
       <div className="flex items-center gap-4">
-        <ShieldCheck className="h-11 w-11 shrink-0 text-blue-100"/>
-        <div><p className="text-sm font-medium text-blue-100">Crédito Negocios</p>
-          <h1 className="text-2xl font-extrabold sm:text-3xl">Solicita tu evaluación preliminar</h1>
-          <p className="mt-1 text-sm text-blue-100">
+        <ShieldCheck className="h-11 w-11 shrink-0 text-[#80e5cd]"/>
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-[#80e5cd]">Crédito Negocios</p>
+          <h1 className="text-2xl font-bold sm:text-3xl tracking-tight">Solicita tu evaluación preliminar</h1>
+          <p className="mt-1 text-sm text-[#dce9f2]">
             Captura la información esencial y obtén una evaluación preliminar de tu solicitud.
           </p></div>
       </div>

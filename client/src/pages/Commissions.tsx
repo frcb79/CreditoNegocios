@@ -1068,25 +1068,14 @@ export default function Commissions() {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-9 text-xs border-slate-200 text-slate-700 hover:bg-slate-50"
+                          className="h-9 text-xs"
                           onClick={() => setShowRatesModal(true)}
                           data-testid="button-view-commission-rates"
                         >
-                          <Layers className="w-3.5 h-3.5 mr-1.5 text-slate-500" />
+                          <Layers className="w-3.5 h-3.5 mr-1.5 text-muted-foreground" />
                           Esquemas por Oferta
                         </Button>
                       )}
-
-                      <Button 
-                        size="sm"
-                        className="h-9 text-xs bg-primary hover:bg-primary-dark text-white shadow-sm"
-                        onClick={() => {
-                          alert("⏳ Próximamente\n\nEsta opción estará disponible pronto. Estamos trabajando para que puedas solicitar adelantos sobre tus comisiones directamente desde la plataforma.");
-                        }}
-                      >
-                        <ArrowUpRight className="w-3.5 h-3.5 mr-1 text-white" />
-                        Solicitar Adelanto
-                      </Button>
                     </div>
                   </div>
                 </div>
@@ -1158,11 +1147,11 @@ export default function Commissions() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto w-full max-w-full">
-                    <table className="cn-commission-table w-full min-w-[920px] text-left border-collapse">
+                    <table className="cn-commission-table w-full min-w-[820px] text-left border-collapse">
                       <thead>
                         <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 select-none">
                           {isSuperAdmin && (adminSubTab === 'por_aprobar' || adminSubTab === 'dispersion') && (
-                            <th className="py-3 px-3 text-center w-10">
+                            <th className="py-2.5 px-2 text-center w-9">
                               <input
                                 type="checkbox"
                                 className="rounded text-primary focus:ring-primary h-3.5 w-3.5 cursor-pointer"
@@ -1182,16 +1171,16 @@ export default function Commissions() {
                               />
                             </th>
                           )}
-                          <th className="py-3 px-4">Operación / Cliente</th>
-                          <th className="py-3 px-3">Financiera</th>
-                          <th className="py-3 px-4">Beneficiario Efectivo</th>
-                          <th className="py-3 px-3 text-center">Tipo / Origen</th>
-                          <th className="py-3 px-3 text-right">Monto Base</th>
-                          <th className="py-3 px-2 text-center">%</th>
-                          <th className="py-3 px-4 text-right">Comisión</th>
-                          <th className="py-3 px-3 text-center">Estado</th>
-                          <th className="py-3 px-3 text-center">Fecha</th>
-                          <th className="py-3 px-4 text-right">Acciones</th>
+                          <th className="py-2.5 px-2">Operación / Cliente</th>
+                          <th className="py-2.5 px-2">Financiera</th>
+                          <th className="py-2.5 px-2">Beneficiario</th>
+                          <th className="py-2.5 px-1.5 text-center">Tipo</th>
+                          <th className="py-2.5 px-2 text-right">Base</th>
+                          <th className="py-2.5 px-1.5 text-center">%</th>
+                          <th className="py-2.5 px-2 text-right">Comisión</th>
+                          <th className="py-2.5 px-1.5 text-center">Estado</th>
+                          <th className="py-2.5 px-1.5 text-center">Fecha</th>
+                          <th className="py-2.5 px-2 text-right">Acciones</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -1238,7 +1227,7 @@ export default function Commissions() {
                             >
                               {/* Batch Checkbox (SA only in por_aprobar or dispersion) */}
                               {isSuperAdmin && (adminSubTab === 'por_aprobar' || adminSubTab === 'dispersion') && (
-                                <td data-label="Selección" className="py-3 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                                <td data-label="Selección" className="py-2.5 px-2 text-center" onClick={(e) => e.stopPropagation()}>
                                   <input
                                     type="checkbox"
                                     className="rounded text-primary focus:ring-primary h-3.5 w-3.5 cursor-pointer"
@@ -1263,8 +1252,8 @@ export default function Commissions() {
                               )}
 
                               {/* 1. Operación / Cliente */}
-                              <td data-label="Operación / Cliente" data-card-full="true" className="py-3 px-4">
-                                <div className="flex flex-col min-w-0 max-w-[190px]">
+                              <td data-label="Operación / Cliente" data-card-full="true" className="py-2.5 px-2">
+                                <div className="flex flex-col min-w-0 max-w-[150px]">
                                   <span 
                                     className="text-sm font-semibold text-slate-900 group-hover:text-primary transition-colors truncate"
                                     title={clientDisplayName}
@@ -1286,8 +1275,8 @@ export default function Commissions() {
                               </td>
 
                               {/* 2. Financiera */}
-                              <td data-label="Financiera" className="py-3 px-3">
-                                <div className="flex flex-col text-xs max-w-[140px]">
+                              <td data-label="Financiera" className="py-2.5 px-2">
+                                <div className="flex flex-col text-xs max-w-[115px]">
                                   <span className="font-medium text-slate-800 truncate" title={commission.financialInstitution?.name || 'Financiera'}>
                                     {commission.financialInstitution?.name || 'Financiera'}
                                   </span>
@@ -1298,8 +1287,8 @@ export default function Commissions() {
                               </td>
 
                               {/* 3. Beneficiario Efectivo */}
-                              <td data-label="Beneficiario" className="py-3 px-4">
-                                <div className="flex flex-col text-xs max-w-[180px]">
+                              <td data-label="Beneficiario" className="py-2.5 px-2">
+                                <div className="flex flex-col text-xs max-w-[140px]">
                                   {isSuperAdmin ? (
                                     <>
                                       <div className="flex items-center gap-1.5">
@@ -1344,30 +1333,30 @@ export default function Commissions() {
                               </td>
 
                               {/* 4. Tipo / Origen */}
-                              <td data-label="Tipo / Origen" className="py-3 px-3 text-center">
-                                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200/80 whitespace-nowrap">
+                              <td data-label="Tipo / Origen" className="py-2.5 px-1.5 text-center">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700 border border-slate-200/80 whitespace-nowrap">
                                   {commissionLabel(commission.commissionType)}
                                 </span>
                               </td>
 
                               {/* 5. Monto Base Colocado */}
-                              <td data-label="Monto Base" className="py-3 px-3 text-right">
-                                <span className="text-xs font-medium text-slate-600 whitespace-nowrap">
+                              <td data-label="Monto Base" className="py-2.5 px-2 text-right">
+                                <span className="text-xs font-medium text-slate-600 whitespace-nowrap tabular-nums">
                                   {creditAmount == null ? 'Por verificar' : '$' + money(creditAmount)}
                                 </span>
                               </td>
 
                               {/* 6. Porcentaje Aplicado */}
-                              <td data-label="%" className="py-3 px-2 text-center">
-                                <span className="text-xs font-semibold text-slate-500 font-mono">
+                              <td data-label="%" className="py-2.5 px-1.5 text-center">
+                                <span className="text-xs font-semibold text-slate-500 font-mono tabular-nums">
                                   {formatRate(appliedRate)}
                                 </span>
                               </td>
 
                               {/* 7. Monto Comisión (PROTAGONISTA) */}
-                              <td data-label="Comisión" className="py-3 px-4 text-right">
+                              <td data-label="Comisión" className="py-2.5 px-2 text-right">
                                 <div className="flex flex-col items-end">
-                                  <span className="text-sm font-bold text-slate-900 whitespace-nowrap">
+                                  <span className="text-sm font-bold text-slate-900 whitespace-nowrap tabular-nums">
                                     ${profileSpecificAmount.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                   </span>
                                   {commission.frozenAmount ? (
@@ -1383,10 +1372,10 @@ export default function Commissions() {
                               </td>
 
                               {/* 8. Estado */}
-                              <td data-label="Estado" className="py-3 px-3 text-center">
+                              <td data-label="Estado" className="py-2.5 px-1.5 text-center">
                                 <span 
                                   className={cn(
-                                    "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap",
+                                    "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap",
                                     statusInfo.badgeClass
                                   )}
                                 >
@@ -1396,9 +1385,9 @@ export default function Commissions() {
                               </td>
 
                               {/* 9. Fecha */}
-                              <td data-label="Fecha" className="py-3 px-3 text-center">
+                              <td data-label="Fecha" className="py-2.5 px-1.5 text-center">
                                 <span 
-                                  className="text-xs text-slate-500 whitespace-nowrap"
+                                  className="text-xs text-slate-500 whitespace-nowrap tabular-nums"
                                   title={commission.createdAt ? format(new Date(commission.createdAt), "dd/MM/yyyy HH:mm", { locale: es }) : undefined}
                                 >
                                   {commission.createdAt ? format(new Date(commission.createdAt), "dd/MM/yyyy") : "—"}
@@ -1406,7 +1395,7 @@ export default function Commissions() {
                               </td>
 
                               {/* 10. Acciones (1 Primaria + ... Menú Secundario) */}
-                              <td data-label="Acciones" className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                              <td data-label="Acciones" className="py-2.5 px-2 text-right" onClick={(e) => e.stopPropagation()}>
                                 <div className="flex items-center justify-end gap-1.5">
                                   {/* Primary Actions based on role & status */}
                                   {isSuperAdmin && isGenerated && (
