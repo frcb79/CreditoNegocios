@@ -90,7 +90,7 @@ export function ProspectCompletionForm({ token, initialProfile, initialFinancing
             para que continúes con tu asesor.</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button className="w-full bg-blue-800 text-white hover:bg-blue-900"
+          <Button className="w-full bg-[#007f68] text-white hover:bg-[#006653]"
             data-testid="prospect-open-diagnosis"
             onClick={()=>{setReadyDialogOpen(false);setComplete(true);setProcessing(false);}}>
             Ver mi diagnóstico
@@ -99,13 +99,13 @@ export function ProspectCompletionForm({ token, initialProfile, initialFinancing
       </DialogContent>
     </Dialog>
     <div className={processing?"hidden":"space-y-5"} data-testid="prospect-completion-form">
-    <header className="overflow-hidden rounded-2xl bg-gradient-to-r from-[#0d376c] to-[#154c91] px-6 py-7 text-white shadow-sm sm:px-9"
+    <header className="overflow-hidden rounded-2xl bg-[#1f476b] px-6 py-7 text-white shadow-sm sm:px-9"
       data-testid="prospect-form-header">
       <div className="flex items-center gap-4">
-        <ShieldCheck className="h-11 w-11 shrink-0 text-blue-100"/>
-        <div><p className="text-sm font-medium text-blue-100">Crédito Negocios</p>
-          <h1 className="text-2xl font-extrabold sm:text-3xl">Solicita tu evaluación preliminar</h1>
-          <p className="mt-1 text-sm text-blue-100">
+        <ShieldCheck className="h-11 w-11 shrink-0 text-[#80e5cd]"/>
+        <div><p className="text-xs font-semibold uppercase tracking-wider text-[#80e5cd]">Crédito Negocios</p>
+          <h1 className="text-2xl font-bold sm:text-3xl tracking-tight">Solicita tu evaluación preliminar</h1>
+          <p className="mt-1 text-sm text-[#dce9f2]">
             Captura la información esencial y obtén una evaluación preliminar de tu solicitud.
           </p></div>
       </div>
@@ -120,7 +120,7 @@ export function ProspectCompletionForm({ token, initialProfile, initialFinancing
           Con ellos compararemos alternativas publicadas que podrían ajustarse a tus necesidades.
         </p>
       </div>
-      <div className="grid grid-cols-3 gap-2 border-l border-blue-100 pl-3 text-center sm:gap-4 sm:pl-6">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:border-l md:border-blue-100 md:pl-6 text-center sm:gap-4">
         {([
           [Zap,"Evaluación preliminar","Rápida y sin compromiso"],
           [Layers,"Opciones a tu medida","Según tu perfil financiero"],
@@ -147,24 +147,24 @@ export function ProspectCompletionForm({ token, initialProfile, initialFinancing
             <SelectContent>{PRODUCT_OPTIONS.map(option=><SelectItem key={option.id} value={option.id}>{option.name}</SelectItem>)}</SelectContent>
           </Select>
         </div>
-          <label className="space-y-2">
+          <div className="space-y-2">
             <Label htmlFor="prospect-requested-amount">Monto exacto solicitado (MXN) *</Label>
             <Input id="prospect-requested-amount" data-testid="prospect-financing-amount" type="number" inputMode="numeric"
               min={10000} max={1000000000000} step={1} value={amount} onChange={e=>setAmount(e.target.value)}
               placeholder="Ej. 1000000" />
-          </label>
-          <label className="space-y-2">
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="prospect-term-months">Plazo deseado en meses *</Label>
             <Input id="prospect-term-months" data-testid="prospect-financing-term" type="number" inputMode="numeric"
               min={1} max={360} step={1} value={termMonths} onChange={e=>setTermMonths(e.target.value)}
               placeholder="Ej. 36" />
-          </label>
-        <label className="space-y-2 block">
+          </div>
+        <div className="space-y-2 block">
           <Label htmlFor="prospect-purpose">Destino del financiamiento *</Label>
           <Textarea id="prospect-purpose" data-testid="prospect-financing-purpose" rows={2}
             maxLength={600} value={purpose} onChange={e=>setPurpose(e.target.value)}
             placeholder="Ej. Adquirir maquinaria, capital de trabajo, ampliación..." />
-        </label>
+        </div>
         </div>
         {product === "arrendamiento" && <div className="space-y-2">
           <Label>Tipo de activo que deseas arrendar *</Label>

@@ -359,7 +359,7 @@
 .cn-grid--two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.cn-card {
+.cn-public .cn-card {
   border: 1px solid var(--cn-line);
   border-radius: 16px;
   background: #fff;
@@ -368,15 +368,15 @@
   flex-direction: column;
   align-items: start;
 }
-.cn-card .cn-icon {
+.cn-public .cn-card .cn-icon {
   margin-bottom: 24px;
 }
-.cn-card p {
+.cn-public .cn-card p {
   font-size: 0.9375rem;
   color: var(--cn-muted);
   margin-top: 12px;
 }
-.cn-card .cn-text-link {
+.cn-public .cn-card .cn-text-link {
   margin-top: auto;
   padding-top: 24px;
 }
@@ -803,7 +803,7 @@
     display: inline-block;
     margin-top: 20px;
   }
-  .cn-card {
+  .cn-public .cn-card {
     padding: 24px;
   }
   .cn-banner {
@@ -1362,6 +1362,10 @@ body:has(.cn-screen-dialog[open]) {
 .cn-public .cn-recruit-heading > .cn-button:hover { background: #006b59; }
 
 /* Compact value cards on the main site; broker cards retain their layout. */
+.cn-public .cn-home-hero-title { font-size: clamp(2.25rem, 3.35vw, 3rem); text-wrap: initial; }
+.cn-home-values .cn-value-top .cn-value-counts { font-size: .85rem; }
+.cn-home-values .cn-value-counts strong { color: var(--cn-navy); font-size: 1.08rem; }
+@media (max-width: 700px) { .cn-home-hero-break { display: none; } }
 .cn-home-values .cn-value-tile { padding: 18px 20px; }
 .cn-home-values .cn-value-top { display: flex; flex-direction: row; float: none; align-items: center; justify-content: flex-start; gap: 12px; margin: 0 0 8px; }
 .cn-home-values .cn-value-number { font-size: 2rem; }

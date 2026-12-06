@@ -149,6 +149,44 @@ interface CreditSubmissionTarget {
   };
 }
 
+const PURPOSE_LABELS: Record<string, string> = {
+  capital_trabajo: "Capital de trabajo",
+  adquisicion_activos: "Adquisición de activos",
+  refinanciamiento: "Refinanciamiento",
+  expansion: "Expansión",
+  liquidez: "Liquidez",
+  arrendamiento: "Arrendamiento",
+  hipotecario: "Crédito hipotecario",
+  factoraje: "Factoraje",
+  equipamiento: "Equipamiento",
+  inventario: "Inventario",
+};
+
+function formatPurposeLabel(purpose?: string | null): string {
+  if (!purpose) return "";
+  const normalized = purpose.trim().toLowerCase();
+  if (PURPOSE_LABELS[normalized]) return PURPOSE_LABELS[normalized];
+  if (normalized.includes("_")) {
+    return normalized
+      .split("_")
+      .filter(Boolean)
+      .map((part, idx) => (idx === 0 ? part.charAt(0).toUpperCase() + part.slice(1) : part))
+      .join(" ");
+  }
+  return purpose;
+}
+
+function formatMxnAmount(value: unknown): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value ?? "—");
+  return `${num.toLocaleString("es-MX", {
+    style: "currency",
+    currency: "MXN",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  })} MXN`;
+}
+
 const reviewSchema = z.object({
   adminNotes: z.string().optional(),
   details: z.string().optional(),
@@ -724,109 +762,79 @@ export default function PendingRequests() {
 
           <TabsContent value="submissions" className="space-y-6 mt-4">
             <div className="space-y-6">
-            {/* Summary Metrics Strip */}
-            <div className="cn-kpi-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              {/* Por Revisar */}
-              <div className="bg-white border border-slate-200/80 rounded-xl p-3.5 shadow-sm hover:border-slate-300 transition-colors">
+            {/* Summary Metrics Strip — 4 balanced KPIs preserving all 6 counters */}
+            <div className="cn-kpi-grid grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* 1. Por Revisar */}
+              <div className="bg-card border border-border/80 rounded-lg p-3.5 shadow-sm hover:border-border transition-colors border-l-4 border-l-amber-600">
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-xs font-medium text-slate-500 truncate">Por Revisar</span>
-                  <div className="h-7 w-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200/60">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">Por Revisar</span>
+                  <div className="h-7 w-7 rounded-md bg-amber-50 text-amber-800 flex items-center justify-center shrink-0 border border-amber-200/80">
                     <Clock className="w-3.5 h-3.5" />
                   </div>
                 </div>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900" data-testid="text-pending-count">
+                  <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums" data-testid="text-pending-count">
                     {pendingCount}
                   </span>
-                  <span className="text-2xs text-slate-400 font-medium">pendientes</span>
+                  <span className="text-xs text-muted-foreground font-medium">pendientes</span>
                 </div>
               </div>
 
-              {/* Enviadas a Financiera */}
-              <div className="bg-white border border-slate-200/80 rounded-xl p-3.5 shadow-sm hover:border-slate-300 transition-colors">
+              {/* 2. En Gestión y Visto Bueno */}
+              <div className="bg-card border border-border/80 rounded-lg p-3.5 shadow-sm hover:border-border transition-colors border-l-4 border-l-primary">
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-xs font-medium text-slate-500 truncate">Gestión Comercial Iniciada</span>
-                  <div className="h-7 w-7 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center shrink-0 border border-blue-200/60">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">En Gestión / Visto Bueno</span>
+                  <div className="h-7 w-7 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0 border border-primary/20">
                     <Send className="w-3.5 h-3.5" />
                   </div>
                 </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900">
+                <div className="flex items-baseline gap-2 flex-wrap">
+                  <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
                     {sentCount}
                   </span>
-                  <span className="text-2xs text-slate-400 font-medium">en gestión</span>
+                  <span className="text-xs text-muted-foreground font-medium">en gestión</span>
+                  <span className="text-xs text-[#007f68] font-semibold tabular-nums">· {approvedCount} visto bueno</span>
                 </div>
               </div>
 
-              {/* Aprobadas / Propuestas */}
-              <div className="bg-white border border-slate-200/80 rounded-xl p-3.5 shadow-sm hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-xs font-medium text-slate-500 truncate">Visto Bueno</span>
-                  <div className="h-7 w-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200/60">
-                    <CheckCircle className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900">
-                    {approvedCount}
-                  </span>
-                  <span className="text-2xs text-slate-400 font-medium">por administración</span>
-                </div>
-              </div>
-
-              {/* Ganadoras por Dispersar */}
-              <div className={`bg-white border rounded-xl p-3.5 shadow-sm transition-all ${
+              {/* 3. Ganadoras por Dispersar */}
+              <div className={`bg-card border rounded-lg p-3.5 shadow-sm transition-all border-l-4 border-l-[#007f68] ${
                 winnerCount > 0 
-                  ? 'border-amber-300 ring-1 ring-amber-200/70 bg-gradient-to-br from-white to-amber-50/30' 
-                  : 'border-slate-200/80 hover:border-slate-300'
+                  ? 'border-amber-300 ring-1 ring-amber-200/70' 
+                  : 'border-border/80 hover:border-border'
               }`}>
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-xs font-medium text-slate-700 truncate">Ganadoras</span>
-                  <div className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 border ${
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">Ganadoras</span>
+                  <div className={`h-7 w-7 rounded-md flex items-center justify-center shrink-0 border ${
                     winnerCount > 0 
-                      ? 'bg-amber-100 text-amber-800 border-amber-300' 
-                      : 'bg-slate-50 text-slate-500 border-slate-200'
+                      ? 'bg-amber-100 text-amber-900 border-amber-300' 
+                      : 'bg-muted text-muted-foreground border-border'
                   }`}>
                     <Trophy className="w-3.5 h-3.5" />
                   </div>
                 </div>
                 <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900" data-testid="text-winner-count">
+                  <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums" data-testid="text-winner-count">
                     {winnerCount}
                   </span>
-                  <span className="text-2xs text-amber-700 font-medium">por dispersar</span>
+                  <span className="text-xs text-amber-800 font-semibold">por dispersar</span>
                 </div>
               </div>
 
-              {/* Devueltas a Broker */}
-              <div className="bg-white border border-slate-200/80 rounded-xl p-3.5 shadow-sm hover:border-slate-300 transition-colors">
+              {/* 4. Devueltas y Total Solicitudes */}
+              <div className="bg-card border border-border/80 rounded-lg p-3.5 shadow-sm hover:border-border transition-colors">
                 <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-xs font-medium text-slate-500 truncate">Devueltas</span>
-                  <div className="h-7 w-7 rounded-lg bg-orange-50 text-orange-700 flex items-center justify-center shrink-0 border border-orange-200/60">
-                    <XCircle className="w-3.5 h-3.5" />
-                  </div>
-                </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900" data-testid="text-returned-count">
-                    {returnedCount}
-                  </span>
-                  <span className="text-2xs text-slate-400 font-medium">a broker</span>
-                </div>
-              </div>
-
-              {/* Total Solicitudes */}
-              <div className="bg-white border border-slate-200/80 rounded-xl p-3.5 shadow-sm hover:border-slate-300 transition-colors">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="text-xs font-medium text-slate-500 truncate">Total</span>
-                  <div className="h-7 w-7 rounded-lg bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 border border-slate-200/80">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground truncate">Devueltas / Total</span>
+                  <div className="h-7 w-7 rounded-md bg-muted text-foreground flex items-center justify-center shrink-0 border border-border">
                     <FileText className="w-3.5 h-3.5" />
                   </div>
                 </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-2xl font-bold tracking-tight text-slate-900">
-                    {submissionEntries.length}
+                <div className="flex items-baseline gap-1.5 flex-wrap">
+                  <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums" data-testid="text-returned-count">
+                    {returnedCount}
                   </span>
-                  <span className="text-2xs text-slate-400 font-medium">solicitudes</span>
+                  <span className="text-xs text-muted-foreground font-medium">devueltas</span>
+                  <span className="text-xs text-muted-foreground font-semibold tabular-nums">· {submissionEntries.length} total</span>
                 </div>
               </div>
             </div>
@@ -960,46 +968,41 @@ export default function PendingRequests() {
                             </div>
                             
                             {/* Grid de información principal del submission */}
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-slate-50/70 rounded-lg border border-slate-100 text-xs">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-muted/50 rounded-md border border-border/70 text-xs">
                               <div>
-                                <span className="text-slate-400 font-medium block text-2xs uppercase tracking-wider">Monto Solicitado</span>
-                                <span className="text-slate-900 font-bold text-sm" data-testid={`text-amount-${requestId}`}>
-                                  {submission.requestedAmount?.toLocaleString('es-MX', { 
-                                    style: 'currency', 
-                                    currency: 'MXN', 
-                                    minimumFractionDigits: 0, 
-                                    maximumFractionDigits: 0 
-                                  })}
+                                <span className="text-muted-foreground font-semibold block text-[11px] uppercase tracking-wider">Monto Solicitado</span>
+                                <span className="text-foreground font-bold text-sm tabular-nums" data-testid={`text-amount-${requestId}`}>
+                                  {formatMxnAmount(submission.requestedAmount)}
                                 </span>
                               </div>
                               
                               <div>
-                                <span className="text-slate-400 font-medium block text-2xs uppercase tracking-wider">Producto</span>
-                                <span className="text-slate-800 font-medium truncate block" title={targets[0]?.productTemplate?.name || submission.productTemplate?.name || submission.purpose || 'Crédito Empresarial'} data-testid={`text-product-${requestId}`}>
-                                  {targets[0]?.productTemplate?.name || submission.productTemplate?.name || submission.purpose || 'Crédito Empresarial'}
+                                <span className="text-muted-foreground font-semibold block text-[11px] uppercase tracking-wider">Producto</span>
+                                <span className="text-foreground font-medium truncate block" title={targets[0]?.productTemplate?.name || submission.productTemplate?.name || formatPurposeLabel(submission.purpose) || 'Crédito Empresarial'} data-testid={`text-product-${requestId}`}>
+                                  {targets[0]?.productTemplate?.name || submission.productTemplate?.name || formatPurposeLabel(submission.purpose) || 'Crédito Empresarial'}
                                 </span>
                               </div>
 
                               <div>
-                                <span className="text-slate-400 font-medium block text-2xs uppercase tracking-wider">Fecha Registro</span>
-                                <span className="text-slate-800 font-medium" data-testid={`text-date-${requestId}`}>
-                                  {new Date(submission.createdAt).toLocaleDateString('es-ES')}
+                                <span className="text-muted-foreground font-semibold block text-[11px] uppercase tracking-wider">Fecha Registro</span>
+                                <span className="text-foreground font-medium tabular-nums" data-testid={`text-date-${requestId}`}>
+                                  {new Date(submission.createdAt).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })}
                                 </span>
                               </div>
 
                               <div>
-                                <span className="text-slate-400 font-medium block text-2xs uppercase tracking-wider">Financieras</span>
-                                <span className="text-slate-900 font-bold" data-testid={`text-institutions-count-${requestId}`}>
+                                <span className="text-muted-foreground font-semibold block text-[11px] uppercase tracking-wider">Financieras</span>
+                                <span className="text-foreground font-bold tabular-nums" data-testid={`text-institutions-count-${requestId}`}>
                                   {targets.length} {targets.length === 1 ? 'institución' : 'instituciones'}
                                 </span>
                               </div>
 
                               {submission.purpose && (
-                                <div className="col-span-2 sm:col-span-4 pt-2 border-t border-slate-200/60 flex items-center gap-1.5 text-slate-600">
-                                  <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                                  <span className="text-slate-500 font-medium">Propósito:</span>
-                                  <span className="text-slate-800 truncate" data-testid={`text-purpose-${requestId}`}>
-                                    {submission.purpose}
+                                <div className="col-span-2 sm:col-span-4 pt-2 border-t border-border/60 flex items-center gap-1.5 text-muted-foreground">
+                                  <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                                  <span className="font-medium">Propósito:</span>
+                                  <span className="text-foreground font-medium truncate" data-testid={`text-purpose-${requestId}`}>
+                                    {formatPurposeLabel(submission.purpose)}
                                   </span>
                                 </div>
                               )}

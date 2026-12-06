@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { buildApiUrl } from "@/lib/runtimeConfig";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { Button } from "@/components/ui/button";
+import { CheckCircle2, FileDown, LockKeyhole, ShieldCheck } from "lucide-react";
 
 /** Public, one-time signing page for the CLIENT, not a Broker login. */
 export default function ClientConsentPage() {
@@ -78,75 +81,216 @@ export default function ClientConsentPage() {
       setRevokeRequested(false);
     }
   }
-  return <main className="min-h-screen bg-slate-50 text-slate-900 p-4 sm:p-8">
-    <div className="mx-auto max-w-3xl rounded-xl border bg-white shadow-sm p-5 sm:p-8 space-y-5">
-      <header className="border-b pb-4">
-        <p className="font-semibold text-blue-900 text-sm uppercase tracking-wide">Crédito Negocios</p>
-        <h1 className="text-2xl font-bold mt-1">Autorización del titular del expediente</h1>
-        <p className="text-sm text-slate-600 mt-2">
-          Esta autorización es independiente del Convenio de Colaboración de cualquier Broker.
-          No se realizan consultas a Buró de Crédito ni al SAT mediante este proceso.
-        </p>
+  return (
+    <div className="min-h-screen bg-[#f3f7f9] text-[#18354b] flex flex-col">
+      {/* Institutional public header */}
+      <header className="bg-[#1f476b] text-white border-b border-white/15">
+        <div className="mx-auto max-w-3xl px-4 sm:px-6 min-h-[68px] py-3 flex items-center justify-between gap-4 flex-wrap">
+          <img
+            src="/credito-negocios-07.jpg"
+            alt="Crédito Negocios"
+            className="h-9 sm:h-10 w-auto object-contain"
+            style={{ clipPath: "inset(1px)" }}
+          />
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#80e5cd]">
+            <LockKeyhole className="w-3.5 h-3.5" />
+            Autorización segura vía OTP
+          </span>
+        </div>
       </header>
-      {loading && <p role="status">Consultando documento y vigencia del enlace...</p>}
-      {error && <p role="alert" className="text-red-800 bg-red-50 border border-red-200 rounded-md p-3">{error}</p>}
-      {success && <div role="status" className="border rounded-md p-4 bg-green-50 text-green-900">
-        <h2 className="font-semibold">Autorización registrada</h2><p className="text-sm mt-1">{success}</p>
-        <p className="text-xs mt-2">El registro histórico identifica el documento y la financiera específica. Conserva este mensaje para referencia.</p>
-        {receiptAvailable
-          ? <a className="inline-block underline text-sm mt-3" href={buildApiUrl("/api/client-consent/"+encodeURIComponent(token)+"/comprobante")} target="_blank" rel="noopener noreferrer">Descargar comprobante histórico PDF</a>
-          : <p className="text-xs mt-3">El enlace de descarga ya venció. Para recibir una copia de tu comprobante, solicita su entrega a info@creditonegocios.com.mx; verificaremos tu identidad antes de proporcionarlo.</p>}
-        {!revoked && !revokeRequested && <div className="mt-4">
-          <button type="button" disabled={busy} onClick={startRevocation}
-            className="border rounded px-3 py-2 text-sm" data-testid="button-request-revocation">
-            Solicitar revocación mediante código al correo
-          </button>
-        </div>}
-        {!revoked && revokeRequested && <div className="mt-4 space-y-2">
-          <p className="text-sm">Introduce el nuevo código enviado a tu correo para revocar esta autorización.</p>
-          <input value={revokeCode} inputMode="numeric" maxLength={6}
-            onChange={e=>setRevokeCode(e.target.value.replace(/\D/g,"").slice(0,6))}
-            className="border rounded px-2 py-1 w-32" data-testid="input-revocation-otp" />
-          <button type="button" disabled={busy||revokeCode.length!==6} onClick={completeRevocation}
-            className="block border rounded px-3 py-2 text-sm bg-red-900 text-white disabled:opacity-50">
-            Confirmar revocación
-          </button>
-        </div>}
-      </div>}
-      {record && !success && <>
-        <section className="space-y-2 text-sm">
-          <p><strong>Firmante:</strong> {record.signerName}</p>
-          <p><strong>Carácter:</strong> {record.signerCapacity==="legal_representative"?"Representante de persona moral":"Cliente titular"}</p>
-          <p><strong>Enlace válido hasta:</strong> {new Date(record.expiresAt).toLocaleString("es-MX")}</p>
-        </section>
-        <section aria-label="Documento íntegro de autorización" className="border rounded-lg bg-slate-50 p-4 max-h-96 overflow-y-auto">
-          <pre className="text-xs sm:text-sm whitespace-pre-wrap font-sans leading-relaxed">{record.document}</pre>
-        </section>
-        <label className="flex items-start gap-3 text-sm">
-          <input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}
-            className="mt-1" data-testid="checkbox-client-consent"/>
-          <span>He leído el documento íntegro y <strong>autorizo expresamente</strong> la transferencia de este expediente exclusivamente a la financiera indicada y para la finalidad especificada.</span>
-        </label>
-        {!requested ? <button type="button" disabled={busy||!confirmed} onClick={sendOtp}
-          data-testid="button-request-client-otp"
-          className="px-4 py-2 rounded bg-blue-800 text-white disabled:opacity-50">
-          {busy?"Solicitando código...":"Enviar código de verificación a mi correo"}
-        </button>:<div className="space-y-3">
-          <p className="text-sm">Se envió un código de seis dígitos al correo registrado para esta solicitud. Caduca en 10 minutos.</p>
-          <label className="block text-sm font-semibold" htmlFor="client-consent-code">Código OTP</label>
-          <input id="client-consent-code" value={code} inputMode="numeric" maxLength={6}
-            onChange={e=>setCode(e.target.value.replace(/\D/g,"").slice(0,6))}
-            data-testid="input-client-consent-otp"
-            className="border rounded px-3 py-2 w-48 block"/>
-          <button type="button" disabled={busy||!confirmed||code.length!==6} onClick={verify}
-            data-testid="button-verify-client-consent"
-            className="px-4 py-2 rounded bg-blue-800 text-white disabled:opacity-50">
-            {busy?"Validando...":"Confirmar autorización mediante OTP"}
-          </button>
-          <p className="text-xs text-slate-500">Si el código expiró, solicita que te envíen nuevamente el enlace o vuelve a intentar después del periodo de seguridad.</p>
-        </div>}
-      </>}
-      {!loading&&!record&&!success&&!error&&<p>Enlace no disponible.</p>}
+
+      <main className="flex-1 px-4 py-6 sm:px-6 sm:py-10">
+        <div className="mx-auto max-w-3xl rounded-2xl border border-[#dce5eb] bg-white shadow-sm p-5 sm:p-8 space-y-6">
+          <header className="border-b border-[#dce5eb] pb-5 space-y-2">
+            <p className="inline-flex items-center gap-1.5 font-bold text-[#007f68] text-xs uppercase tracking-wider">
+              <ShieldCheck className="w-4 h-4" />
+              Crédito Negocios
+            </p>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#18354b]">
+              Autorización del titular del expediente
+            </h1>
+            <p className="text-sm text-[#536575] leading-relaxed">
+              Esta autorización es independiente del Convenio de Colaboración de cualquier Broker.
+              No se realizan consultas a Buró de Crédito ni al SAT mediante este proceso.
+            </p>
+          </header>
+
+          {loading && <p role="status" className="text-sm text-[#536575]">Consultando documento y vigencia del enlace...</p>}
+          {error && <p role="alert" className="text-sm text-[#991b1b] bg-[#fef2f2] border border-[#fecaca] rounded-md p-3.5 font-medium">{error}</p>}
+
+          {success && (
+            <div role="status" className="border border-[#a7f3d0] rounded-xl p-5 bg-[#e5f4ef] text-[#065f46] space-y-3">
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-[#007f68] shrink-0 mt-0.5" />
+                <div>
+                  <h2 className="font-bold text-base">Autorización registrada</h2>
+                  <p className="text-sm mt-1">{success}</p>
+                  <p className="text-xs mt-2 text-[#065f46]/90">
+                    El registro histórico identifica el documento y la financiera específica. Conserva este mensaje para referencia.
+                  </p>
+                </div>
+              </div>
+              {receiptAvailable ? (
+                <a
+                  className="inline-flex items-center gap-2 rounded-md bg-[#007f68] hover:bg-[#006653] text-white px-4 py-2.5 text-sm font-semibold transition-colors"
+                  href={buildApiUrl("/api/client-consent/"+encodeURIComponent(token)+"/comprobante")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <FileDown className="w-4 h-4" />
+                  Descargar comprobante histórico PDF
+                </a>
+              ) : (
+                <p className="text-xs">
+                  El enlace de descarga ya venció. Para recibir una copia de tu comprobante, solicita su entrega a info@creditonegocios.com.mx; verificaremos tu identidad antes de proporcionarlo.
+                </p>
+              )}
+
+              {!revoked && !revokeRequested && (
+                <div className="pt-2 border-t border-[#a7f3d0]">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={startRevocation}
+                    className="bg-white border-[#a7f3d0] text-[#065f46] hover:bg-white/80 min-h-10 text-sm"
+                    data-testid="button-request-revocation"
+                  >
+                    Solicitar revocación mediante código al correo
+                  </Button>
+                </div>
+              )}
+
+              {!revoked && revokeRequested && (
+                <div className="pt-3 border-t border-[#a7f3d0] space-y-3">
+                  <p className="text-sm font-medium">Introduce el nuevo código enviado a tu correo para revocar esta autorización.</p>
+                  <InputOTP
+                    maxLength={6}
+                    value={revokeCode}
+                    onChange={(val) => setRevokeCode(val.replace(/\D/g, "").slice(0, 6))}
+                    inputMode="numeric"
+                    data-testid="input-revocation-otp"
+                  >
+                    <InputOTPGroup className="gap-1.5">
+                      {[0, 1, 2, 3, 4, 5].map((i) => (
+                        <InputOTPSlot
+                          key={i}
+                          index={i}
+                          className="h-11 w-10 sm:w-11 rounded-md border border-[#8193a8] bg-white text-base font-bold text-[#18354b] tabular-nums"
+                        />
+                      ))}
+                    </InputOTPGroup>
+                  </InputOTP>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={busy || revokeCode.length !== 6}
+                    onClick={completeRevocation}
+                    className="min-h-11"
+                  >
+                    Confirmar revocación
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {record && !success && (
+            <>
+              <section className="grid grid-cols-1 sm:grid-cols-3 gap-3 rounded-xl border border-[#dce5eb] bg-[#f8fafc] p-4 text-sm">
+                <div>
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#536575]">Firmante</span>
+                  <strong className="mt-0.5 block text-[#18354b]">{record.signerName}</strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#536575]">Carácter</span>
+                  <strong className="mt-0.5 block text-[#18354b]">
+                    {record.signerCapacity === "legal_representative" ? "Representante de persona moral" : "Cliente titular"}
+                  </strong>
+                </div>
+                <div>
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#536575]">Enlace válido hasta</span>
+                  <strong className="mt-0.5 block text-[#18354b] tabular-nums">
+                    {new Date(record.expiresAt).toLocaleString("es-MX")}
+                  </strong>
+                </div>
+              </section>
+
+              <section aria-label="Documento íntegro de autorización" className="border border-[#dce5eb] rounded-xl bg-[#fafcfe] p-4 sm:p-5 max-h-96 overflow-y-auto">
+                <pre className="text-xs sm:text-sm whitespace-pre-wrap font-sans leading-relaxed text-[#18354b]">{record.document}</pre>
+              </section>
+
+              <label className="flex items-start gap-3 text-sm rounded-xl border border-[#dce5eb] bg-[#f8fafc] p-4 cursor-pointer has-[:checked]:border-[#007f68] has-[:checked]:bg-[#e5f4ef]/60 transition-colors">
+                <input
+                  type="checkbox"
+                  checked={confirmed}
+                  onChange={e => setConfirmed(e.target.checked)}
+                  className="mt-1 h-4 w-4 accent-[#007f68] shrink-0"
+                  data-testid="checkbox-client-consent"
+                />
+                <span className="leading-relaxed text-[#18354b]">
+                  He leído el documento íntegro y <strong>autorizo expresamente</strong> la transferencia de este expediente exclusivamente a la financiera indicada y para la finalidad especificada.
+                </span>
+              </label>
+
+              {!requested ? (
+                <Button
+                  type="button"
+                  disabled={busy || !confirmed}
+                  onClick={sendOtp}
+                  data-testid="button-request-client-otp"
+                  className="w-full sm:w-auto min-h-12 px-6 bg-[#007f68] hover:bg-[#006653] text-white font-semibold rounded-[10px]"
+                >
+                  {busy ? "Solicitando código..." : "Enviar código de verificación a mi correo"}
+                </Button>
+              ) : (
+                <div className="space-y-4 rounded-xl border border-[#dce5eb] bg-[#f8fafc] p-4 sm:p-5">
+                  <p className="text-sm text-[#18354b]">
+                    Se envió un código de seis dígitos al correo registrado para esta solicitud. Caduca en 10 minutos.
+                  </p>
+                  <div className="space-y-2">
+                    <label className="block text-sm font-semibold text-[#18354b]" htmlFor="client-consent-code">
+                      Código OTP de 6 dígitos
+                    </label>
+                    <InputOTP
+                      id="client-consent-code"
+                      maxLength={6}
+                      value={code}
+                      onChange={(val) => setCode(val.replace(/\D/g, "").slice(0, 6))}
+                      inputMode="numeric"
+                      data-testid="input-client-consent-otp"
+                    >
+                      <InputOTPGroup className="gap-1.5 sm:gap-2">
+                        {[0, 1, 2, 3, 4, 5].map((i) => (
+                          <InputOTPSlot
+                            key={i}
+                            index={i}
+                            className="h-12 w-10 sm:w-12 rounded-md border border-[#8193a8] bg-white text-lg font-bold text-[#18354b] tabular-nums"
+                          />
+                        ))}
+                      </InputOTPGroup>
+                    </InputOTP>
+                  </div>
+                  <Button
+                    type="button"
+                    disabled={busy || !confirmed || code.length !== 6}
+                    onClick={verify}
+                    data-testid="button-verify-client-consent"
+                    className="w-full sm:w-auto min-h-12 px-6 bg-[#007f68] hover:bg-[#006653] text-white font-semibold rounded-[10px]"
+                  >
+                    {busy ? "Validando..." : "Confirmar autorización mediante OTP"}
+                  </Button>
+                  <p className="text-xs text-[#536575]">
+                    Si el código expiró, solicita que te envíen nuevamente el enlace o vuelve a intentar después del periodo de seguridad.
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+
+          {!loading && !record && !success && !error && <p className="text-sm text-[#536575]">Enlace no disponible.</p>}
+        </div>
+      </main>
     </div>
-  </main>;
+  );
 }

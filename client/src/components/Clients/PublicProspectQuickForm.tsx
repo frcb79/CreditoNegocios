@@ -83,11 +83,11 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
     </div>;
   }
   function typed(key: keyof QuickFinancialInput, label:string, placeholder="") {
-    return <label className="space-y-2 block" key={key}>
-      <Label>{label}</Label>
-      <Input value={String(financial[key] || "")} onChange={e=>set(key,e.target.value)}
+    return <div className="space-y-2" key={key}>
+      <Label htmlFor={"public-profile-input-"+key}>{label}</Label>
+      <Input id={"public-profile-input-"+key} value={String(financial[key] || "")} onChange={e=>set(key,e.target.value)}
         placeholder={placeholder} maxLength={300} data-testid={"public-profile-"+key} />
-    </label>;
+    </div>;
   }
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -128,43 +128,43 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
               </SelectContent>
             </Select>
           </div>
-          {company && <label className="space-y-2 block">
+          {company && <div className="space-y-2">
             <Label htmlFor="quick-business">Razón social *</Label>
             <Input id="quick-business" value={businessName} onChange={e=>setBusinessName(e.target.value)}
               maxLength={150} required data-testid="input-business-name" />
-          </label>}
+          </div>}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <label className="block space-y-2"><Label htmlFor="quick-first">{company?"Nombre de contacto *":"Nombre(s) *"}</Label>
+            <div className="space-y-2"><Label htmlFor="quick-first">{company?"Nombre de contacto *":"Nombre(s) *"}</Label>
               <Input id="quick-first" value={firstName} onChange={e=>setFirstName(e.target.value)}
-                autoComplete="given-name" maxLength={100} required data-testid="input-first-name" /></label>
-            <label className="block space-y-2"><Label htmlFor="quick-last">Apellidos</Label>
+                autoComplete="given-name" maxLength={100} required data-testid="input-first-name" /></div>
+            <div className="space-y-2"><Label htmlFor="quick-last">Apellidos</Label>
               <Input id="quick-last" value={lastName} onChange={e=>setLastName(e.target.value)}
-                autoComplete="family-name" maxLength={150} data-testid="input-last-name" /></label>
-            <label className="block space-y-2"><Label htmlFor="quick-phone">WhatsApp / teléfono *</Label>
+                autoComplete="family-name" maxLength={150} data-testid="input-last-name" /></div>
+            <div className="space-y-2"><Label htmlFor="quick-phone">WhatsApp / teléfono *</Label>
               <Input id="quick-phone" value={phone} onChange={e=>setPhone(e.target.value)}
-                autoComplete="tel" inputMode="tel" maxLength={25} required data-testid="input-phone" /></label>
-            <label className="block space-y-2"><Label htmlFor="quick-email">Correo electrónico *</Label>
+                autoComplete="tel" inputMode="tel" maxLength={25} required data-testid="input-phone" /></div>
+            <div className="space-y-2"><Label htmlFor="quick-email">Correo electrónico *</Label>
               <Input id="quick-email" type="email" value={email} onChange={e=>setEmail(e.target.value)}
-                autoComplete="email" maxLength={200} required data-testid="input-email" /></label>
-            <label className="block space-y-2">
+                autoComplete="email" maxLength={200} required data-testid="input-email" /></div>
+            <div className="space-y-2">
               <Label htmlFor="quick-income">{company?"Ventas promedio mensuales (MXN) *":"Ingresos mensuales promedio (MXN) *"}</Label>
               <Input id="quick-income" inputMode="decimal" type="number" min={1} max={1000000000000}
                 step="0.01" value={monthlyIncome} onChange={e=>setMonthlyIncome(e.target.value)}
                 placeholder="Ej. 150000" required data-testid="quick-monthly-income" />
               <p className="text-xs text-slate-600">Estimado mensual. Derivamos el rango anual automáticamente; no declaramos ingresos comprobados.</p>
-            </label>
-            {business && <label className="block space-y-2">
+            </div>
+            {business && <div className="space-y-2">
               <Label htmlFor="quick-years">Años operando el negocio</Label>
               <Input id="quick-years" type="number" inputMode="numeric" min={0} max={150} step={1}
                 value={yearsInBusiness} onChange={e=>setYearsInBusiness(e.target.value)}
                 placeholder="Ej. 3" data-testid="quick-years-in-business" />
-            </label>}
-            {company && <label className="block space-y-2">
+            </div>}
+            {company && <div className="space-y-2">
               <Label htmlFor="monthly-outgoings">Egresos mensuales promedio (MXN)</Label>
               <Input id="monthly-outgoings" type="number" min={0} step="0.01" inputMode="decimal"
                 value={financial.monthlyOutgoings || ""} onChange={e=>set("monthlyOutgoings",e.target.value)}
                 placeholder="Estimado, si lo conoces" />
-            </label>}
+            </div>}
           </div>
         </div>
 
@@ -220,7 +220,7 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
         </div>}
         {error && <p role="alert" className="text-sm text-red-700" data-testid="public-profile-error">{error}</p>}
         <div className="flex justify-center py-2">
-        <Button className="w-full sm:w-auto min-h-12 px-8 bg-blue-800 hover:bg-blue-900 text-white text-base shadow-md" type="submit"
+        <Button className="w-full sm:w-auto min-h-12 px-8 bg-[#007f68] hover:bg-[#006653] text-white text-base font-semibold rounded-[10px] shadow-md" type="submit"
           disabled={loading} data-testid="button-submit-client">
           {loading?<><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Analizando...</>:"Enviar y conocer mi evaluación preliminar"}
         </Button>
