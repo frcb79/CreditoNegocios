@@ -5,6 +5,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import MainLayout from "@/components/MainLayout";
+import QuickActionsGrid from "@/components/Dashboard/QuickActionsGrid";
 import {
   Card,
   CardContent,
@@ -774,6 +775,10 @@ export default function HelpCenterPage() {
             </div>
           </TabsContent>
         </Tabs>
+
+        <section className="pt-2" aria-label="Novedades y hoja de ruta">
+          <QuickActionsGrid />
+        </section>
         </div>
       </main>
     </MainLayout>

@@ -94,15 +94,34 @@ export default function Sidebar() {
   const { user } = useAuth();
   const { unreadCount } = useNotifications();
   const [isMobileOpen, setIsMobileOpen] = useState(false);
-  const [sidebarPreference, setSidebarPreference] = useState<boolean | null>(null);
-  const [compactViewport, setCompactViewport] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1399px)").matches);
+  const SIDEBAR_PREF_KEY = "cn_sidebar_collapsed";
+  const [sidebarPreference, setSidebarPreference] = useState<boolean | null>(() => {
+    try {
+      const saved = localStorage.getItem(SIDEBAR_PREF_KEY);
+      if (saved === "true") return true;
+      if (saved === "false") return false;
+      return null;
+    } catch {
+      return null;
+    }
+  });
+  const [compactViewport, setCompactViewport] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1279px)").matches);
   useEffect(() => {
-    const media = window.matchMedia("(max-width: 1399px)");
+    const media = window.matchMedia("(max-width: 1279px)");
     const sync = () => setCompactViewport(media.matches);
     sync(); media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, []);
   const isCollapsed = sidebarPreference ?? compactViewport;
+  const toggleDesktopSidebar = () => {
+    const next = !isCollapsed;
+    setSidebarPreference(next);
+    try {
+      localStorage.setItem(SIDEBAR_PREF_KEY, String(next));
+    } catch {
+      // ignore private storage restrictions
+    }
+  };
 
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin' || user?.role === 'master_broker';
   const isFullAdmin = user?.role === 'admin' || user?.role === 'super_admin';
@@ -226,9 +245,18 @@ export default function Sidebar() {
         setIsMobileOpen(false);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && isMobileOpen) {
+        setIsMobileOpen(false);
+      }
+    };
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMobileOpen]);
 
   const handleLogout = async () => {
     const logoutCandidates = [
@@ -257,77 +285,98 @@ export default function Sidebar() {
 
   const SidebarContent = ({ collapsed = false, testIdSuffix = '' }: { collapsed?: boolean; testIdSuffix?: string }) => (
     <div className="flex flex-col h-full">
-      {/* Brand Header: Only logo/brand */}
-      <div className={cn("border-b border-sidebar-border/70 flex items-center justify-center flex-shrink-0", collapsed ? "p-2 h-[72px]" : "px-4 py-3 h-[72px]")}>
+      {/* Brand Header: Institutional #1f476b band integrating the logo cleanly */}
+      <div className={cn("bg-[#1f476b] border-b border-white/15 flex items-center justify-center flex-shrink-0", collapsed ? "p-2 h-[68px]" : "px-4 py-2.5 h-[68px]")}>
         {collapsed ? (
-          <div className="w-9 h-9 bg-gradient-to-r from-primary to-secondary rounded-lg flex items-center justify-center shadow-xs">
-            <span className="text-white font-bold text-sm font-mono">CN</span>
+          <div className="w-9 h-9 bg-[#05478a] border border-white/25 rounded-md flex items-center justify-center">
+            <span className="text-white font-bold text-sm tracking-tight">CN</span>
           </div>
         ) : (
-          <div className="h-11 w-full flex items-center justify-center overflow-hidden px-1">
+          <div className="h-10 w-full flex items-center justify-center overflow-hidden px-1">
             <img 
               src="/credito-negocios-07.jpg" 
               alt="Credito Negocios" 
-              className="h-11 max-h-11 w-auto max-w-[215px] object-contain object-center" 
+              className="h-10 max-h-10 w-auto max-w-[196px] object-contain object-center" 
+              style={{ clipPath: "inset(1px)" }}
             />
           </div>
         )}
       </div>
 
       {/* Grouped Navigation */}
-      <nav className={cn(
-        "flex-1 py-3 space-y-2.5 overflow-y-auto scrollbar-hide",
-        collapsed ? "px-2" : "px-3"
+      <nav aria-label="Navegación principal" className={cn(
+        "cn-sidebar-nav flex-1 py-2 space-y-2 overflow-y-auto",
+        collapsed ? "px-2" : "px-2.5"
       )}>
         {groupedItems.map((grp, grpIdx) => (
-          <div key={grp.section} className="space-y-1">
+          <div key={grp.section} className="space-y-0.5">
             {!collapsed ? (
-              <div className="px-2.5 pt-1.5 pb-1 flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-sidebar-foreground/60">
+              <div className="px-2.5 pt-1 pb-0.5 flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                   {grp.label}
                 </span>
-                {grpIdx > 0 && <span className="h-px flex-1 ml-2.5 bg-sidebar-border/50" />}
+                {grpIdx > 0 && <span className="h-px flex-1 ml-2 bg-sidebar-border/70" />}
               </div>
             ) : grpIdx > 0 ? (
-              <div className="my-2 border-t border-sidebar-border/60 mx-1" />
+              <div className="my-1.5 border-t border-sidebar-border/70 mx-1" />
             ) : null}
 
             {grp.items.map((item) => {
               const isActive = isSidebarItemActive(location, window.location.search, item.href);
               const IconComp = item.icon;
+              const pendingBadgeCount =
+                item.href === '/solicitudes-pendientes'
+                  ? (winnersPendingDispersal > 0 ? winnersPendingDispersal : totalPendingAdmin)
+                  : 0;
               
               return (
-                <Link key={item.name} href={item.href} onClick={() => setIsMobileOpen(false)}>
+                <Link key={item.name} href={item.href} onClick={() => setIsMobileOpen(false)} className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <div
                     className={cn(
-                      "flex items-center rounded-lg font-medium transition-colors cursor-pointer relative",
-                      collapsed ? "justify-center p-2.5" : "justify-between px-3 py-2 text-sm",
+                      "flex items-center rounded-md font-medium transition-colors cursor-pointer relative",
+                      collapsed ? "justify-center p-2" : "justify-between px-2.5 py-1.5 text-[13.5px]",
                       isActive
-                        ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-xs font-semibold"
-                        : "text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
+                        ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold shadow-sm"
+                        : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                     )}
                     data-testid={`nav-${item.name.toLowerCase().replace(/\s+/g, '-')}${testIdSuffix}`}
-                    title={collapsed ? item.name : undefined}
+                    title={collapsed ? (pendingBadgeCount > 0 ? `${item.name} (${pendingBadgeCount} pendientes)` : item.name) : undefined}
                   >
-                    <div className={cn("flex items-center min-w-0", collapsed ? "" : "gap-3")}>
+                    <div className={cn("flex items-center min-w-0", collapsed ? "" : "gap-2.5")}>
                       <IconComp className={cn(
                         "flex-shrink-0",
-                        collapsed ? "h-5 w-5" : "h-[18px] w-[18px]",
-                        isActive ? "text-sidebar-primary-foreground" : "text-sidebar-foreground/80"
+                        collapsed ? "h-5 w-5" : "h-[17px] w-[17px]",
+                        isActive ? "text-sidebar-primary-foreground" : "text-sidebar-foreground/85"
                       )} />
                       {!collapsed && (
-                        <span className="truncate text-sm font-medium tracking-tight">
+                        <span className="truncate text-[13.5px] font-medium tracking-tight">
                           {item.name}
                         </span>
                       )}
                     </div>
+                    {collapsed && pendingBadgeCount > 0 && (
+                      <span
+                        className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold bg-amber-700 text-white flex items-center justify-center tabular-nums"
+                        aria-label={`${pendingBadgeCount} aprobaciones pendientes`}
+                      >
+                        {pendingBadgeCount > 99 ? '99+' : pendingBadgeCount}
+                      </span>
+                    )}
                     {!collapsed && item.href === '/solicitudes-pendientes' && winnersPendingDispersal > 0 && (
-                      <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white animate-pulse shadow-xs" title={`${winnersPendingDispersal} propuesta(s) ganadora(s) por dispersar`}>
-                        🏆 {winnersPendingDispersal}
+                      <span
+                        className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-700 text-white tabular-nums"
+                        title={`${winnersPendingDispersal} propuesta(s) ganadora(s) por dispersar`}
+                      >
+                        {winnersPendingDispersal}
                       </span>
                     )}
                     {!collapsed && item.href === '/solicitudes-pendientes' && winnersPendingDispersal === 0 && totalPendingAdmin > 0 && (
-                      <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-800 dark:text-amber-300 font-mono">
+                      <span
+                        className={cn(
+                          "ml-auto inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums",
+                          isActive ? "bg-white/20 text-white" : "bg-amber-100 text-amber-900 border border-amber-300"
+                        )}
+                      >
                         {totalPendingAdmin}
                       </span>
                     )}
@@ -341,18 +390,18 @@ export default function Sidebar() {
 
       {/* Footer: User Identity + Settings + Logout */}
       <div className={cn(
-        "border-t border-sidebar-border/70 mt-auto flex-shrink-0 bg-sidebar-background/80 space-y-2",
-        collapsed ? "p-2" : "p-3"
+        "border-t border-sidebar-border mt-auto flex-shrink-0 bg-sidebar space-y-1.5",
+        collapsed ? "p-2" : "p-2.5"
       )}>
         {/* User Identity Mini-Card */}
         <div className={cn(
-          "rounded-lg border border-sidebar-border/60 bg-card/60 shadow-2xs",
-          collapsed ? "p-1.5 flex justify-center" : "p-2.5"
+          "rounded-md border border-sidebar-border bg-card",
+          collapsed ? "p-1.5 flex justify-center" : "p-2"
         )}>
           <div className={cn("flex items-center", collapsed ? "justify-center" : "gap-2.5")}>
             <div className={cn(
-              "w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0 overflow-hidden border border-sidebar-border/70",
-              (user?.profileImageUrl || (user as any)?.customLogo) ? "bg-transparent" : "bg-gradient-to-br from-primary to-secondary"
+              "w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0 overflow-hidden border border-sidebar-border",
+              (user?.profileImageUrl || (user as any)?.customLogo) ? "bg-transparent" : "bg-[#05478a]"
             )}>
               {user?.profileImageUrl || (user as any)?.customLogo ? (
                 <img
@@ -378,7 +427,7 @@ export default function Sidebar() {
                   <span
                     data-testid={`sidebar-role-badge${testIdSuffix}`}
                     className={cn(
-                      "inline-flex max-w-[145px] items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold tracking-wide leading-tight",
+                      "inline-flex max-w-[145px] items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold tracking-wide leading-tight",
                       (ROLE_BADGE[user?.role || ""] || fallbackRoleBadge).classes
                     )}
                   >
@@ -391,41 +440,42 @@ export default function Sidebar() {
         </div>
 
         {/* Footer Actions: Settings & Logout */}
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {bottomNavigation.map((item) => {
             const isActive = location === item.href;
             const BottomIcon = item.icon;
             
             return (
-              <Link key={item.name} href={item.href} onClick={() => setIsMobileOpen(false)}>
+              <Link key={item.name} href={item.href} onClick={() => setIsMobileOpen(false)} className="block rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <div
                   className={cn(
-                    "flex items-center rounded-lg font-medium transition-colors cursor-pointer",
-                    collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2 text-sm",
+                    "flex items-center rounded-md font-medium transition-colors cursor-pointer",
+                    collapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-1.5 text-[13.5px]",
                     isActive
-                      ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold shadow-xs"
-                      : "text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
+                      ? "bg-sidebar-primary text-sidebar-primary-foreground font-semibold shadow-sm"
+                      : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                   )}
                   data-testid={`nav-${item.name.toLowerCase()}${testIdSuffix}`}
                   title={collapsed ? item.name : undefined}
                 >
-                  <BottomIcon className={cn("flex-shrink-0", collapsed ? "h-5 w-5" : "h-[18px] w-[18px]")} />
-                  {!collapsed && <span className="text-sm font-medium tracking-tight">{item.name}</span>}
+                  <BottomIcon className={cn("flex-shrink-0", collapsed ? "h-5 w-5" : "h-[17px] w-[17px]")} />
+                  {!collapsed && <span className="text-[13.5px] font-medium tracking-tight">{item.name}</span>}
                 </div>
               </Link>
             );
           })}
           <button
+            type="button"
             onClick={handleLogout}
             className={cn(
-              "flex items-center rounded-lg text-sidebar-foreground hover:bg-destructive/10 hover:text-destructive transition-colors w-full",
-              collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2 text-sm"
+              "flex items-center rounded-md text-sidebar-foreground hover:bg-destructive/10 hover:text-destructive transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              collapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-1.5 text-[13.5px]"
             )}
             data-testid={`nav-logout${testIdSuffix}`}
             title={collapsed ? "Cerrar Sesión" : undefined}
           >
-            <LogOut className={cn("flex-shrink-0", collapsed ? "h-5 w-5" : "h-[18px] w-[18px]")} />
-            {!collapsed && <span className="text-sm font-medium tracking-tight">Cerrar Sesión</span>}
+            <LogOut className={cn("flex-shrink-0", collapsed ? "h-5 w-5" : "h-[17px] w-[17px]")} />
+            {!collapsed && <span className="text-[13.5px] font-medium tracking-tight">Cerrar Sesión</span>}
           </button>
         </div>
       </div>
@@ -453,6 +503,10 @@ export default function Sidebar() {
 
       {/* Mobile sidebar */}
       <div 
+        role={isMobileOpen ? "dialog" : undefined}
+        aria-modal={isMobileOpen ? "true" : undefined}
+        aria-hidden={!isMobileOpen}
+        aria-label="Menú de navegación"
         className={cn(
           "fixed inset-y-0 left-0 z-50 w-64 shadow-lg flex flex-col transform transition-transform duration-300 ease-in-out lg:hidden",
           isMobileOpen ? "translate-x-0" : "-translate-x-full invisible"
@@ -463,12 +517,13 @@ export default function Sidebar() {
         }}
       >
         <button
+          type="button"
           onClick={() => setIsMobileOpen(false)}
-          className="absolute top-4 right-4 p-1 rounded-lg hover:bg-sidebar-accent"
+          className="absolute top-3.5 right-3 p-1.5 rounded-md bg-white/10 hover:bg-white/20 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           aria-label="Cerrar menú de navegación"
           data-testid="button-close-sidebar"
         >
-          <X className="h-5 w-5 text-sidebar-foreground" />
+          <X className="h-5 w-5" />
         </button>
         
         <SidebarContent collapsed={false} testIdSuffix="-mobile" />
@@ -476,19 +531,21 @@ export default function Sidebar() {
 
       {/* Desktop sidebar */}
       <div className={cn(
-        "hidden lg:flex flex-col bg-sidebar-background shadow-lg border-r border-sidebar-border transition-all duration-300 ease-in-out shrink-0 h-dvh sticky top-0",
-        isCollapsed ? "w-16" : "w-64"
+        "hidden lg:flex flex-col bg-sidebar shadow-sm border-r border-sidebar-border transition-all duration-300 ease-in-out shrink-0 h-dvh sticky top-0 relative",
+        isCollapsed ? "w-16" : "w-60"
       )}>
         <button
-          onClick={() => setSidebarPreference(!isCollapsed)}
-          className="absolute -right-3 top-20 z-10 bg-card border border-sidebar-border rounded-full p-1 shadow-md hover:bg-sidebar-accent transition-colors"
+          type="button"
+          onClick={toggleDesktopSidebar}
+          className="absolute -right-3 top-[54px] z-20 bg-card border border-sidebar-border rounded-full p-1 shadow-sm hover:bg-sidebar-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={isCollapsed ? "Expandir sidebar" : "Colapsar sidebar"}
+          aria-expanded={!isCollapsed}
           data-testid="button-toggle-sidebar"
         >
           {isCollapsed ? (
-            <ChevronRight className="h-4 w-4 text-sidebar-foreground" />
+            <ChevronRight className="h-3.5 w-3.5 text-sidebar-foreground" />
           ) : (
-            <ChevronLeft className="h-4 w-4 text-sidebar-foreground" />
+            <ChevronLeft className="h-3.5 w-3.5 text-sidebar-foreground" />
           )}
         </button>
         

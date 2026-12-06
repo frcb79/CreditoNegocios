@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import { getStatusLabel, getCreditStatusLabel, getStatusBadgeClass } from "@/lib/statusConfig";
+import { FolderOpen } from "lucide-react";
 
 interface PipelineData {
   pipeline: {
@@ -99,22 +100,27 @@ export default function CreditPipeline() {
       </CardHeader>
 
       <CardContent className="p-4 space-y-5">
-        {/* Pipeline Stages: Sobrio, Horizontal, Bancario */}
+        {/* Pipeline Stages: Sobrio, Horizontal, Bancario con navegación filtrada */}
         <div className="cn-pipeline-grid grid grid-cols-2 sm:grid-cols-5 gap-2" data-testid="pipeline-stages-grid">
           {pipelineStages.map((stage, index) => {
             const hasItems = stage.count > 0;
+            const stageHref = `/creditos?stage=${encodeURIComponent(stage.statusKey)}`;
             return (
               <div
                 key={index}
-                onClick={() => setLocation('/creditos')}
-                className={`p-2.5 rounded-md border text-center transition-colors cursor-pointer ${
+                role="button"
+                tabIndex={0}
+                onClick={() => setLocation(stageHref)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setLocation(stageHref); } }}
+                aria-label={`${stage.label}: ${stage.count} expedientes`}
+                className={`p-2.5 rounded-md border text-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                   hasItems
-                    ? 'border-primary/30 bg-primary/5 hover:bg-primary/10'
-                    : 'border-border/50 bg-muted/20 hover:bg-muted/40'
+                    ? 'border-primary/35 bg-primary/5 hover:bg-primary/10'
+                    : 'border-border/60 bg-muted/30 hover:bg-muted/60'
                 }`}
               >
                 <div
-                  className={`text-lg font-bold font-mono tabular-nums leading-tight ${
+                  className={`text-lg font-bold tabular-nums leading-tight ${
                     hasItems ? 'text-primary' : 'text-muted-foreground'
                   }`}
                   data-testid={`pipeline-count-${index}`}
@@ -122,7 +128,7 @@ export default function CreditPipeline() {
                   {stage.count}
                 </div>
                 <div
-                  className="text-[11px] font-medium text-muted-foreground mt-0.5 break-words"
+                  className="text-xs font-medium text-muted-foreground mt-0.5 break-words"
                   data-testid={`pipeline-label-${index}`}
                 >
                   {stage.label}
@@ -138,15 +144,15 @@ export default function CreditPipeline() {
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Casos Recientes
             </p>
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-xs text-muted-foreground">
               Últimas actualizaciones
             </span>
           </div>
 
           <div className="space-y-2">
             {data.recentCases.length === 0 ? (
-              <div className="text-center py-6 border border-dashed border-border/60 rounded-md">
-                <i className="fas fa-folder-open text-2xl text-muted-foreground/40 mb-1"></i>
+              <div className="text-center py-6 border border-dashed border-border/70 rounded-md flex flex-col items-center gap-1.5">
+                <FolderOpen className="w-6 h-6 text-muted-foreground/60" />
                 <p className="text-xs text-muted-foreground">No hay expedientes activos registrados recientemente</p>
               </div>
             ) : (
@@ -161,27 +167,31 @@ export default function CreditPipeline() {
                   .toUpperCase();
 
                 const parsedAmount = parseFloat(creditCase.amount || '0');
+                const caseHref = `/creditos?open=${encodeURIComponent(creditCase.id)}`;
 
                 return (
                   <div
                     key={creditCase.id}
-                    onClick={() => setLocation('/creditos')}
-                    className="flex items-center justify-between p-2.5 rounded-md border border-border/60 bg-muted/20 hover:bg-muted/50 transition-colors cursor-pointer"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setLocation(caseHref)}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setLocation(caseHref); } }}
+                    className="flex items-center justify-between p-2.5 rounded-md border border-border/70 bg-muted/20 hover:bg-accent/50 hover:border-primary/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     data-testid={`case-${creditCase.id}`}
                   >
                     <div className="flex items-center space-x-3 min-w-0 pr-2">
-                      <div className="w-8 h-8 rounded-md bg-secondary/15 text-secondary border border-secondary/30 flex items-center justify-center flex-shrink-0 font-semibold text-xs">
+                      <div className="w-8 h-8 rounded-md bg-primary/10 text-primary border border-primary/20 flex items-center justify-center flex-shrink-0 font-semibold text-xs">
                         {initials}
                       </div>
                       <div className="min-w-0">
                         <p
-                          className="font-medium text-foreground text-xs break-words max-w-[200px] sm:max-w-[320px]"
+                          className="font-semibold text-foreground text-xs sm:text-sm break-words max-w-[200px] sm:max-w-[320px]"
                           data-testid={`case-client-${creditCase.id}`}
                         >
                           {creditCase.clientName}
                         </p>
                         <p
-                          className="text-[11px] text-muted-foreground font-mono tabular-nums"
+                          className="text-xs text-muted-foreground tabular-nums"
                           data-testid={`case-amount-${creditCase.id}`}
                         >
                           ${parsedAmount.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN
@@ -191,13 +201,13 @@ export default function CreditPipeline() {
 
                     <div className="text-right min-w-0 max-w-full">
                       <Badge
-                        className={`text-[10px] px-2 py-0.5 font-medium border shadow-none ${getStatusBadgeClass(creditCase.status)}`}
+                        className={`text-[11px] px-2 py-0.5 font-medium border shadow-none ${getStatusBadgeClass(creditCase.status)}`}
                         data-testid={`case-status-${creditCase.id}`}
                       >
                         {creditCase.sourceType === "credit" ? getCreditStatusLabel(creditCase.status) : getStatusLabel(creditCase.status)}
                       </Badge>
                       <p
-                        className="text-[10px] text-muted-foreground mt-0.5 font-mono"
+                        className="text-xs text-muted-foreground mt-0.5 tabular-nums"
                         data-testid={`case-time-${creditCase.id}`}
                       >
                         {formatDistanceToNow(new Date(creditCase.updatedAt), {

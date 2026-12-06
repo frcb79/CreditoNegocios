@@ -44,7 +44,7 @@ export default function ProspectEvaluationResult({
   ];
   return <section className="overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm"
     data-testid="prospect-profile-success">
-    <header className="bg-[#103d72] px-6 py-7 text-white sm:px-10">
+    <header className="bg-[#1f476b] px-6 py-7 text-white sm:px-10">
       <div className="flex items-center gap-2 text-sm font-semibold text-blue-100">
         <ShieldCheck className="h-5 w-5"/> Evaluación preliminar · Crédito Negocios
       </div>
@@ -107,7 +107,7 @@ export default function ProspectEvaluationResult({
           </div>
           <div className="space-y-3" data-testid="verified-match-summary">
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl bg-blue-800 p-5 text-white">
+              <div className="rounded-xl bg-[#1f476b] p-5 text-white">
                 <Landmark className="h-6 w-6 text-blue-100"/>
                 <p className="mt-2 text-4xl font-extrabold tabular-nums"
                   data-testid="verified-institution-count">{displayedCount??"Búsqueda activa"}</p>

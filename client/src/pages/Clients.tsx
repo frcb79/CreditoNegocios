@@ -34,9 +34,18 @@ export default function Clients() {
   const [isLeasingModalOpen, setIsLeasingModalOpen] = useState(false);
   const [, setLocation] = useLocation();
   
-  // Check URL for edit query param
+  // Check URL for edit or new query params
   const params = new URLSearchParams(window.location.search);
   const editClientId = params.get('edit');
+  const openNewFromUrl = params.get('new') === '1';
+
+  useEffect(() => {
+    if (openNewFromUrl) {
+      setIncomingLead(null);
+      setIsTypeModalOpen(true);
+      window.history.replaceState({}, '', '/clientes');
+    }
+  }, [openNewFromUrl]);
 
   const { data: allClients } = useQuery<Client[]>({
     queryKey: ["/api/clients"],
@@ -105,6 +114,7 @@ export default function Clients() {
       <Header 
         title="Gestión de Clientes"
         subtitle="Administra tu cartera completa de clientes"
+        action={viewMode === "list" ? { label: "Nuevo cliente", onClick: handleNewClient, icon: "plus" } : undefined}
       >
         <ContextualHelpLink slug="como-registro-un-cliente" variant="quick" label="Ayuda rápida: Clientes" />
       </Header>

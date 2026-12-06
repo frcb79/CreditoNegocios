@@ -1,3 +1,5 @@
+> **Archivo histórico v3.0.** Las reglas operativas vigentes para Crédito Negocios están en [AGENTS.md](../AGENTS.md); la fuente común es AI Team OS 4.1.0-rc.2 en https://github.com/frcb79/ai-team-os/blob/6e1c0493001c050d499bdad66761338e279b5258/AGENTS.md. No aplicar los pipelines, permisos o lecturas obligatorias históricos de este documento. Se conserva como referencia, no como segunda versión normativa.
+
 # AI TEAM OS
 Sistema operativo de desarrollo con IA para construir proyectos profesionales sin empezar de cero.
 

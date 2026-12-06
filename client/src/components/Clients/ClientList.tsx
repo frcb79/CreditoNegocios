@@ -39,6 +39,7 @@ interface ClientListProps {
 export default function ClientList({ onSelectClient, onNewClient }: ClientListProps) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
+  const showOriginatorCol = isAdmin || user?.role === 'master_broker';
 
   const [searchTerm, setSearchTerm] = useState("");
   const [filterType, setFilterType] = useState<string>("all");
@@ -354,18 +355,18 @@ export default function ClientList({ onSelectClient, onNewClient }: ClientListPr
           </Button>
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="cn-client-table w-full min-w-[750px] text-left border-collapse">
+        <div className="overflow-x-auto w-full max-w-full">
+          <table className="cn-client-table w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 select-none">
-                <th className="py-3 px-4">Cliente / Razón Social</th>
-                <th className="py-3 px-3 text-center">Tipo</th>
-                <th className="py-3 px-3 text-center">Relación Comercial</th>
-                <th className="py-3 px-4">Contacto</th>
-                <th className="py-3 px-3 text-center">Operaciones</th>
-                <th className="py-3 px-4">Originador</th>
-                <th className="py-3 px-3 text-center">Última Actividad</th>
-                <th className="py-3 px-4 text-right">Acciones</th>
+              <tr className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground select-none">
+                <th className="py-3 px-3">Cliente / Razón Social</th>
+                <th className="py-3 px-2 text-center">Tipo</th>
+                <th className="py-3 px-2 text-center">Relación</th>
+                <th className="py-3 px-3">Contacto</th>
+                <th className="py-3 px-2 text-center">Oper.</th>
+                {showOriginatorCol && <th className="py-3 px-2.5">Originador</th>}
+                <th className="py-3 px-2 text-center">Actividad</th>
+                <th className="py-3 px-3 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -394,8 +395,8 @@ export default function ClientList({ onSelectClient, onNewClient }: ClientListPr
                     data-testid={`client-${client.id}`}
                   >
                     {/* 1. Cliente / Razón Social */}
-                    <td data-label="Cliente / Razón Social" className="py-3 px-4">
-                      <div className="flex flex-col min-w-0 max-w-xs sm:max-w-sm">
+                    <td data-label="Cliente / Razón Social" className="py-3 px-3">
+                      <div className="flex flex-col min-w-0 max-w-[230px] xl:max-w-[280px]">
                         <div className="flex items-center gap-1.5">
                           <span 
                             className="text-sm font-semibold text-slate-900 group-hover:text-primary transition-colors truncate"
@@ -453,12 +454,12 @@ export default function ClientList({ onSelectClient, onNewClient }: ClientListPr
                     </td>
 
                     {/* 2. Tipo PF / PM */}
-                    <td data-label="Tipo" className="py-3 px-3 text-center">
+                    <td data-label="Tipo" className="py-3 px-2 text-center">
                       <span 
                         data-testid={`client-type-${client.id}`}
                         title={typeInfo.title}
                         className={cn(
-                          "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap",
+                          "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap",
                           typeInfo.badgeClass
                         )}
                       >
@@ -468,72 +469,74 @@ export default function ClientList({ onSelectClient, onNewClient }: ClientListPr
                     </td>
 
                     {/* 2.5 Relación Comercial */}
-                    <td data-label="Relación comercial" className="py-3 px-3 text-center">
+                    <td data-label="Relación comercial" className="py-3 px-2 text-center">
                       <span className={cn("inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border whitespace-nowrap", relBadge.cls)}>
                         {relBadge.label}
                       </span>
                     </td>
 
                     {/* 3. Contacto */}
-                    <td data-label="Contacto" className="py-3 px-4">
-                      <div className="flex flex-col text-xs text-slate-700 space-y-0.5 max-w-[200px]">
+                    <td data-label="Contacto" className="py-3 px-3">
+                      <div className="flex flex-col text-xs text-slate-700 space-y-0.5 max-w-[175px]">
                         {client.phone ? (
                           <div className="flex items-center gap-1.5 text-slate-700">
                             <Phone className="w-3 h-3 text-slate-400 shrink-0" />
-                            <span className="truncate font-medium">{client.phone}</span>
+                            <span className="truncate font-medium tabular-nums">{client.phone}</span>
                           </div>
                         ) : null}
                         {client.email ? (
-                          <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">
+                          <div className="flex items-center gap-1.5 text-muted-foreground text-[11px]">
                             <Mail className="w-3 h-3 text-slate-400 shrink-0" />
                             <span className="truncate" title={client.email}>{client.email}</span>
                           </div>
                         ) : null}
                         {!client.phone && !client.email && (
-                          <span className="text-xs text-slate-400 italic">Sin contacto</span>
+                          <span className="text-xs text-muted-foreground italic">Sin contacto</span>
                         )}
                       </div>
                     </td>
 
                     {/* 4. Operaciones activas */}
-                    <td data-label="Operaciones" className="py-3 px-3 text-center">
+                    <td data-label="Operaciones" className="py-3 px-2 text-center">
                       {activeOps > 0 ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 whitespace-nowrap tabular-nums">
                           {activeOps} {activeOps === 1 ? 'activa' : 'activas'}
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-400">—</span>
+                        <span className="text-xs text-muted-foreground">—</span>
                       )}
                     </td>
 
-                    {/* 5. Originador */}
-                    <td data-label="Originador" className="py-3 px-4">
-                      <div className="flex flex-col text-xs max-w-[160px]">
-                        {(client as any).broker ? (
-                          <span 
-                            className="font-medium text-slate-800 truncate"
-                            title={`${(client as any).broker.firstName} ${(client as any).broker.lastName || ''}`}
-                          >
-                            {(client as any).broker.firstName} {(client as any).broker.lastName || ''}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 italic">No asignado</span>
-                        )}
-                        {(client as any).masterBroker && (
-                          <span 
-                            className="text-[11px] text-slate-500 truncate"
-                            title={`MB: ${(client as any).masterBroker.brandName || (client as any).masterBroker.firstName}`}
-                          >
-                            MB: {(client as any).masterBroker.brandName || `${(client as any).masterBroker.firstName} ${(client as any).masterBroker.lastName || ''}`}
-                          </span>
-                        )}
-                      </div>
-                    </td>
+                    {/* 5. Originador (solo Admin / Master Broker) */}
+                    {showOriginatorCol && (
+                      <td data-label="Originador" className="py-3 px-2.5">
+                        <div className="flex flex-col text-xs max-w-[135px]">
+                          {(client as any).broker ? (
+                            <span 
+                              className="font-medium text-slate-800 truncate"
+                              title={`${(client as any).broker.firstName} ${(client as any).broker.lastName || ''}`}
+                            >
+                              {(client as any).broker.firstName} {(client as any).broker.lastName || ''}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground italic">No asignado</span>
+                          )}
+                          {(client as any).masterBroker && (
+                            <span 
+                              className="text-[11px] text-muted-foreground truncate"
+                              title={`MB: ${(client as any).masterBroker.brandName || (client as any).masterBroker.firstName}`}
+                            >
+                              MB: {(client as any).masterBroker.brandName || `${(client as any).masterBroker.firstName} ${(client as any).masterBroker.lastName || ''}`}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    )}
 
                     {/* 6. Última actividad */}
-                    <td data-label="Última actividad" className="py-3 px-3 text-center">
+                    <td data-label="Última actividad" className="py-3 px-2 text-center">
                       <span 
-                        className="text-xs text-slate-500 whitespace-nowrap"
+                        className="text-xs text-muted-foreground whitespace-nowrap"
                         title={lastActivityDate ? format(new Date(lastActivityDate), "dd 'de' MMMM, yyyy HH:mm", { locale: es }) : undefined}
                       >
                         {formatRelativeDate(lastActivityDate)}
@@ -541,7 +544,7 @@ export default function ClientList({ onSelectClient, onNewClient }: ClientListPr
                     </td>
 
                     {/* 7. Acciones */}
-                    <td data-label="Acciones" className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                    <td data-label="Acciones" className="py-3 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
                         <Button
                           variant="outline"
