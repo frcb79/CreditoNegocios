@@ -19,7 +19,7 @@ export default function Header({ title, subtitle, action, children }: HeaderProp
   const { unreadCount } = useNotifications();
 
   return (
-    <header className="sticky top-0 z-30 bg-card border-b border-border pl-14 sm:pl-16 lg:px-8 pr-4 min-h-[68px] py-2 flex items-center">
+    <header className="sticky top-0 z-30 shrink-0 bg-card border-b border-border pl-14 sm:pl-16 lg:px-8 pr-4 min-h-[68px] py-2 flex items-center">
       <div className="cn-header-inner flex flex-wrap items-center justify-between gap-2 sm:gap-4 w-full min-w-0">
         <div className="min-w-0 flex-1">
           <h1 className="text-lg sm:text-[21px] font-bold tracking-tight text-foreground break-words leading-snug" data-testid="header-title">

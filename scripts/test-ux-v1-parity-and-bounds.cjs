@@ -182,6 +182,79 @@ const server = http.createServer((req, res) => {
     }
     console.log("PASS 12/12 viewports (10 widths + 2 short heights): zero overflow, zero silent clips, exact sidebar widths");
 
+    // 1b. Sticky Desktop Sidebar + Fixed Header + Independent Sidebar Scroll + Zero Double Scrollbars (short-height laptops & desktop)
+    {
+      const manySubs = Array.from({ length: 12 }, (_, i) => ({
+        id: `s-tall-${i}`, clientId: "c1", brokerId: "syn-sa", requestedAmount: String(1500000 + i * 100000),
+        purpose: "capital_trabajo", status: "pending_admin", createdAt: nowIso, updatedAt: nowIso,
+        client: clients[0], broker: users.super_admin, productTemplate: { id: "pt1", name: "Crédito Simple" },
+        targets: [{ id: `t-tall-${i}`, financialInstitutionId: "fi1", status: "pending_admin", institution: { id: "fi1", name: "Financiera Demo Uno" } }],
+      }));
+      for (const vp of [{ width: 1280, height: 600 }, { width: 1366, height: 768 }, { width: 1440, height: 720 }, { width: 1024, height: 768 }]) {
+        const ctx = await newCleanContext(browser, vp);
+        const page = await ctx.newPage();
+        await mockApi(page, "super_admin");
+        await page.route("**/api/credit-submission-targets**", (route) =>
+          route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(manySubs.flatMap((s) => s.targets.map((t) => ({ ...t, requestId: s.id, request: s, client: s.client, broker: users.super_admin, productTemplate: s.productTemplate })))) })
+        );
+        await page.goto(baseUrl + "/solicitudes-pendientes", { waitUntil: "domcontentloaded" });
+        await page.waitForSelector('[data-testid="desktop-sidebar"]');
+        await page.waitForTimeout(300);
+        const scrollAudit = await page.evaluate(() => {
+          const vh = window.innerHeight;
+          const main = document.querySelector("main");
+          const docScrollable = document.documentElement.scrollHeight > vh + 5;
+          const mainScrollable = main ? main.scrollHeight > main.clientHeight + 5 : false;
+          window.scrollTo(0, 450);
+          const sb = document.querySelector('[data-testid="desktop-sidebar"]');
+          const hdr = document.querySelector("header");
+          const nav = sb.querySelector("nav.cn-sidebar-nav");
+          const logout = sb.querySelector('[data-testid="nav-logout"]');
+          const sbRect = sb.getBoundingClientRect();
+          const hdrRect = hdr.getBoundingClientRect();
+          const logoutRect = logout.getBoundingClientRect();
+          const navCanScroll = nav.scrollHeight > nav.clientHeight + 2;
+          let navIndependent = !navCanScroll;
+          if (navCanScroll) {
+            const beforeY = window.scrollY;
+            nav.scrollTop = 100;
+            navIndependent = nav.scrollTop > 20 && window.scrollY === beforeY;
+          }
+          return {
+            scrollY: Math.round(window.scrollY),
+            doubleScrollbar: docScrollable && mainScrollable,
+            sbPos: getComputedStyle(sb).position,
+            sbTop: Math.round(sbRect.top),
+            sbH: Math.round(sbRect.height),
+            vh,
+            hdrTop: Math.round(hdrRect.top),
+            logoutVisible: logoutRect.top >= 0 && logoutRect.bottom <= vh + 1,
+            navIndependent,
+          };
+        });
+        assert(scrollAudit.scrollY > 100, `Expected page to scroll at ${vp.width}x${vp.height}`);
+        assert.equal(scrollAudit.doubleScrollbar, false, `Double vertical scrollbar at ${vp.width}x${vp.height}`);
+        assert.equal(scrollAudit.sbPos, "sticky", `Desktop sidebar must be sticky at ${vp.width}x${vp.height}`);
+        assert.equal(scrollAudit.sbTop, 0, `Desktop sidebar must stay pinned at top=0 after scroll`);
+        assert(Math.abs(scrollAudit.sbH - scrollAudit.vh) <= 2, `Desktop sidebar height must match viewport`);
+        assert.equal(scrollAudit.hdrTop, 0, `Top header must stay pinned at top=0 after scroll`);
+        assert.equal(scrollAudit.logoutVisible, true, `Sidebar bottom actions must stay visible at ${vp.width}x${vp.height}`);
+        assert.equal(scrollAudit.navIndependent, true, `Sidebar nav must scroll independently when overflowing`);
+        await ctx.close();
+      }
+      // Mobile drawer preservation check at 375x812
+      const mCtx = await newCleanContext(browser, { width: 375, height: 812 });
+      const mPage = await mCtx.newPage();
+      await mockApi(mPage, "broker");
+      await mPage.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
+      await mPage.waitForSelector('[data-testid="button-open-sidebar"]');
+      await mPage.click('[data-testid="button-open-sidebar"]');
+      await mPage.locator('[role="dialog"][aria-label="Menú de navegación"]').waitFor({ state: "visible" });
+      await mPage.keyboard.press("Escape");
+      await mCtx.close();
+    }
+    console.log("PASS fixed sidebar, fixed header, independent sidebar nav scroll, zero double scrollbars (including 1280x600 / 1366x768 / 1440x720) & mobile drawer");
+
     // 2. Interactive Parity: Sidebar persistence + Dashboard contextual navigation + Help Center relocation
     {
       const ctx = await newCleanContext(browser, { width: 1440, height: 900 });
