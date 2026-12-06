@@ -60,7 +60,7 @@ async function loginAs(page: Page, email: string, password: string) {
       return get.call(this, k);
     };
   });
-  await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
+  await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });
   await page.locator("#login-email").fill(email);
   await page.locator("#login-password").fill(password);
   await page.locator('button[type="submit"]').click();

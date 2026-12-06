@@ -222,7 +222,7 @@ export default function QuickClientForm({
             </section>}
             <section hidden={section!=="contact"} aria-labelledby="quick-client-type-title" className="space-y-3">
               <h2 id="quick-client-type-title" className="font-semibold text-sm">1. Tipo de cliente</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
                 {CLIENT_TYPE_OPTIONS.map(type => {
                   const meta = CLIENT_TYPE_PRESENTATION[type];
                   const Icon = clientTypeIcons[type];
