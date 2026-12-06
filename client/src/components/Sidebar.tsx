@@ -503,8 +503,9 @@ export default function Sidebar() {
 
       {/* Mobile sidebar */}
       <div 
-        role="dialog"
-        aria-modal="true"
+        role={isMobileOpen ? "dialog" : undefined}
+        aria-modal={isMobileOpen ? "true" : undefined}
+        aria-hidden={!isMobileOpen}
         aria-label="Menú de navegación"
         className={cn(
           "fixed inset-y-0 left-0 z-50 w-64 shadow-lg flex flex-col transform transition-transform duration-300 ease-in-out lg:hidden",
