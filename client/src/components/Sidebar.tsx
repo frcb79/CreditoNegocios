@@ -284,7 +284,7 @@ export default function Sidebar() {
   };
 
   const SidebarContent = ({ collapsed = false, testIdSuffix = '' }: { collapsed?: boolean; testIdSuffix?: string }) => (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full min-h-0">
       {/* Brand Header: Institutional #1f476b band integrating the logo cleanly */}
       <div className={cn("bg-[#1f476b] border-b border-white/15 flex items-center justify-center flex-shrink-0", collapsed ? "p-2 h-[68px]" : "px-4 py-2.5 h-[68px]")}>
         {collapsed ? (
@@ -305,7 +305,7 @@ export default function Sidebar() {
 
       {/* Grouped Navigation */}
       <nav aria-label="Navegación principal" className={cn(
-        "cn-sidebar-nav flex-1 py-2 space-y-2 overflow-y-auto",
+        "cn-sidebar-nav flex-1 min-h-0 py-2 space-y-2 overflow-y-auto overscroll-contain",
         collapsed ? "px-2" : "px-2.5"
       )}>
         {groupedItems.map((grp, grpIdx) => (
@@ -508,7 +508,7 @@ export default function Sidebar() {
         aria-hidden={!isMobileOpen}
         aria-label="Menú de navegación"
         className={cn(
-          "fixed inset-y-0 left-0 z-50 w-64 shadow-lg flex flex-col transform transition-transform duration-300 ease-in-out lg:hidden",
+          "fixed inset-y-0 left-0 z-50 w-64 h-dvh shadow-lg flex flex-col transform transition-transform duration-300 ease-in-out lg:hidden",
           isMobileOpen ? "translate-x-0" : "-translate-x-full invisible"
         )}
         style={{ 
@@ -530,14 +530,17 @@ export default function Sidebar() {
       </div>
 
       {/* Desktop sidebar */}
-      <div className={cn(
-        "hidden lg:flex flex-col bg-sidebar shadow-sm border-r border-sidebar-border transition-all duration-300 ease-in-out shrink-0 h-dvh sticky top-0 relative",
-        isCollapsed ? "w-16" : "w-60"
-      )}>
+      <div
+        data-testid="desktop-sidebar"
+        className={cn(
+          "hidden lg:flex flex-col bg-sidebar shadow-sm border-r border-sidebar-border transition-all duration-300 ease-in-out shrink-0 h-dvh sticky top-0 self-start z-40",
+          isCollapsed ? "w-16" : "w-60"
+        )}
+      >
         <button
           type="button"
           onClick={toggleDesktopSidebar}
-          className="absolute -right-3 top-[54px] z-20 bg-card border border-sidebar-border rounded-full p-1 shadow-sm hover:bg-sidebar-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="absolute -right-3 top-[54px] z-40 bg-card border border-sidebar-border rounded-full p-1 shadow-sm hover:bg-sidebar-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={isCollapsed ? "Expandir sidebar" : "Colapsar sidebar"}
           aria-expanded={!isCollapsed}
           data-testid="button-toggle-sidebar"

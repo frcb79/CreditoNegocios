@@ -123,6 +123,24 @@ test.describe("UX/UI V1.0 — Real Staging Backend Certification", () => {
           await expect(page.getByTestId("metrics-grid")).toBeVisible();
           await expect(page.locator('[data-testid="upcoming-features-card"]')).toHaveCount(0);
         }
+        if (routePath === "/solicitudes-pendientes" || routePath === "/comisiones") {
+          const pinCheck = await page.evaluate(() => {
+            window.scrollTo(0, 350);
+            const sb = document.querySelector<HTMLElement>('[data-testid="desktop-sidebar"]');
+            const hdr = document.querySelector<HTMLElement>("header");
+            const main = document.querySelector<HTMLElement>("main");
+            const vh = window.innerHeight;
+            return {
+              sbTop: sb ? Math.round(sb.getBoundingClientRect().top) : null,
+              hdrTop: hdr ? Math.round(hdr.getBoundingClientRect().top) : null,
+              dblScroll: document.documentElement.scrollHeight > vh + 5 && Boolean(main && main.scrollHeight > main.clientHeight + 5),
+            };
+          });
+          if (pinCheck.sbTop !== null) expect(pinCheck.sbTop).toBe(0);
+          if (pinCheck.hdrTop !== null) expect(pinCheck.hdrTop).toBe(0);
+          expect(pinCheck.dblScroll).toBe(false);
+          await page.evaluate(() => window.scrollTo(0, 0));
+        }
         if (routePath === "/ayuda") {
           await expect(page.getByTestId("upcoming-features-card")).toBeVisible();
         }
