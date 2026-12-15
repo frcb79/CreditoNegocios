@@ -55,6 +55,11 @@ WITH outbound AS (
          'commercial'::text,d.step_day,d.status,d.provider_message_id,d.claimed_at,d.sent_at
   FROM public.commercial_mail_dispatches d JOIN public.users u ON u.id=d.user_id
   WHERE d.status IN ('claimed','sent','uncertain')
+  UNION ALL
+  SELECT 'daily-report:' || d.report_date::text,NULL::varchar,d.recipient_email,
+    'Reporte diario'::varchar,NULL::varchar,'super_admin'::varchar,
+    'daily_report'::text,NULL::integer,d.status,d.provider_message_id,d.created_at,d.sent_at
+  FROM public.daily_credit_report_events d
 ), all_messages AS (
   SELECT * FROM outbound
   UNION ALL

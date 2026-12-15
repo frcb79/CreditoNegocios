@@ -21,6 +21,7 @@ import { pool } from "./db";
 import { historicalCreditIntakeSchema,historicalCreditReviewSchema } from "../shared/historicalCreditIntake";
 import { recordHistoricalCreditIntake,listHistoricalCreditIntakes,reconcileHistoricalCreditIntake,historicalMasterOptions,HistoricalIntakeError } from "./historicalCreditIntakeService";
 import { runBrokerInvitationReminders } from "./brokerInvitationReminders";
+import { runDailyCreditReport } from "./dailyCreditReport";
 import { storage, type IStorage } from "./storage";
 import { canViewSubmissionByOrigin, canViewCreditByOrigin, canEditCreditByOrigin, summarizeCommercialAccountActivity, isActiveSubmissionPipelineStatus, isSubmissionAwaitingReview, isEventWithinPeriod, confirmedVolumeWithinPeriod } from "./dashboardVisibility";
 import { loadPublishedCommissionOffers, masterSafeCeilings } from "./commercialRatesView";
@@ -14393,6 +14394,12 @@ function maskCLABE(clabe?: string | null): string | null {
     } catch (error) {
       console.error("[Invites] Daily reminder task failed:", error);
     }
+  }, { timezone: "America/Mexico_City" });
+
+  // Report for the previous complete calendar day; repeated checks are DB-deduplicated.
+  cron.schedule("5,20,35,50 * * * *", async () => {
+    try { await runDailyCreditReport(); }
+    catch { console.error("[Daily report] Database or scheduling failure"); }
   }, { timezone: "America/Mexico_City" });
 
   // Cron job for credit expiration alerts

@@ -1145,3 +1145,10 @@ export async function sendBrokerInvitationReminderEmail(
     return { success: false, error: error?.message || "Error al enviar recordatorio" };
   }
 }
+
+export async function sendDailyCreditReportEmail(to:string, letter:{subject:string;html:string;text:string}, key:string):Promise<string> {
+  if(!resend) throw new Error("EMAIL_SERVICE_DISABLED");
+  const result=await resend.emails.send({from:FROM_EMAIL,to:[to],...letter},{idempotencyKey:key});
+  if(result.error||!result.data?.id) throw new Error("EMAIL_DELIVERY_UNCONFIRMED");
+  return result.data.id;
+}
