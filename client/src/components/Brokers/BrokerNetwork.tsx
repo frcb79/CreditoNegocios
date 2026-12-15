@@ -15,6 +15,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
 import InviteBrokerModal from "@/components/Modals/InviteBrokerModal";
+import SuperAdminBrokerDossierDialog from "@/components/Users/SuperAdminBrokerDossierDialog";
 import BulkBrokerInvitationModal from "@/components/Modals/BulkBrokerInvitationModal";
 import PendingBrokerInvitations from "@/components/Brokers/PendingBrokerInvitations";
 import MyCommissionRatesModal from "@/components/Commissions/MyCommissionRatesModal";
@@ -494,6 +495,7 @@ export default function BrokerNetworkComponent() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const isAdmin = user?.role === 'admin' || user?.role === 'super_admin';
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [dossierUser, setDossierUser] = useState<User|null>(null);
   const [showBulkInviteModal, setShowBulkInviteModal] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [activeNetworkTab, setActiveNetworkTab] = useState("master_brokers");
@@ -720,6 +722,7 @@ export default function BrokerNetworkComponent() {
     : (Array.isArray(networkData?.independentBrokers) ? networkData.independentBrokers : []);
   const allBrokers = Array.isArray(networkData?.allBrokers) ? networkData.allBrokers : [];
   const registered = (person: any) => ["registered","awaiting_first_access"].includes(person?.registrationStatus);
+  const dossierButton = (person: User) => user?.role==="super_admin" ? <Button size="sm" variant="outline" className="h-8 text-xs shrink-0" onClick={()=>setDossierUser(person)}>Ver expediente</Button> : null;
   const registeredMasters = allMasterBrokers.filter(registered);
   const registeredDirect = allDirectBrokers.filter(registered);
   const registeredBrokers = allBrokers.filter(registered);
@@ -899,7 +902,8 @@ export default function BrokerNetworkComponent() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        {dossierButton(mb)}
                         <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-xs font-semibold">
                           {registeredCount} registrados · {assignedBrokers.length - registeredCount} pendientes
                         </Badge>
@@ -943,7 +947,7 @@ export default function BrokerNetworkComponent() {
                                   <p className="text-[11px] text-slate-500">{broker.email}</p>
                                 </div>
                               </div>
-                              {getBrokerStatusBadge(broker)}
+                              <div className="flex flex-wrap justify-end items-center gap-2">{getBrokerStatusBadge(broker)}{dossierButton(broker)}</div>
                             </div>
                           ))}
                         </div>
@@ -1003,7 +1007,7 @@ export default function BrokerNetworkComponent() {
                           )}
                         </div>
                       </div>
-                      {getBrokerStatusBadge(broker)}
+                      <div className="flex flex-wrap justify-end items-center gap-2">{getBrokerStatusBadge(broker)}{dossierButton(broker)}</div>
                     </div>
                   ))}
                 </div>
@@ -1023,6 +1027,7 @@ export default function BrokerNetworkComponent() {
         isOpen={showInviteModal}
         onClose={() => setShowInviteModal(false)}
       />
+      {user?.role === "super_admin" && <SuperAdminBrokerDossierDialog key={dossierUser?.id||"closed"} user={dossierUser} allUsers={[...allMasterBrokers,...allBrokers]} onClose={()=>setDossierUser(null)}/>}
       {user?.role === "super_admin"&&<BulkBrokerInvitationModal
         isOpen={showBulkInviteModal}
         onClose={()=>setShowBulkInviteModal(false)}
