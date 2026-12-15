@@ -1,3 +1,4 @@
+import { CLIENT_PROFILE_CHANGE_SCHEMA_SQL } from "./clientProfileChangeSchema";
 import { COMMERCIAL_MAIL_DRAFT_SCHEMA_SQL } from "./commercialMailDraftSchema";
 import { PROSPECT_INTAKE_SCHEMA_SQL } from "./prospectIntakeSchema";
 import { PROSPECT_AUTO_MATCHING_SCHEMA_SQL } from "./prospectAutoMatchingSchema";
@@ -941,6 +942,7 @@ export async function runAutoMigration(): Promise<void> {
       END $email_roles$;
     `);
     await client.query(COMMERCIAL_MAIL_DRAFT_SCHEMA_SQL);
+    await client.query(CLIENT_PROFILE_CHANGE_SCHEMA_SQL);
     console.log("[AutoMigrate] Resend signed delivery audit verified");
 
     // INV-FOLLOWUP: one row per user/day prevents duplicate automatic reminders,
