@@ -14,9 +14,10 @@ const fixture = `<!doctype html><html><head><meta name="viewport" content="width
 </main></div></div><div class="cn-public"><div class="cn-card" id="publicCard"><p>Contenido de la página pública</p></div></div></body></html>`;
 const server=http.createServer((req,res)=>{
  if(req.url==="/"){res.setHeader("Content-Type","text/html");return res.end(fixture);}
+ if(req.url==="/?auth-layout=1"){res.setHeader("Content-Type","text/html; charset=utf-8");return fs.createReadStream(path.join(root,"index.html")).pipe(res);}
  const f=path.resolve(root,"."+req.url);
  if(!f.startsWith(root+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.statusCode=404;return res.end();}
- res.setHeader("Content-Type",f.endsWith(".css")?"text/css":f.endsWith(".woff2")?"font/woff2":"application/octet-stream");
+ res.setHeader("Content-Type",({".css":"text/css",".woff2":"font/woff2",".js":"application/javascript",".jpg":"image/jpeg",".png":"image/png",".svg":"image/svg+xml"})[path.extname(f)]||"application/octet-stream");
  fs.createReadStream(f).pipe(res);
 });
 (async()=>{
@@ -44,6 +45,41 @@ const server=http.createServer((req,res)=>{
     assert(got.overflow<=2&&got.clips===0,JSON.stringify({width,sidebar,...got}));
     console.log("PASS",width,sidebar,got.labelSize,got.valueSize);
    }
+  }
+  // Exercise the real compiled auth views with synthetic anonymous API responses only.
+  await page.route("https://cdnjs.cloudflare.com/**", route=>route.abort());
+  await page.route("**/api/**", route=>{
+   const p=new URL(route.request().url()).pathname;
+   const isAuth=p==="/api/auth/user";
+   return route.fulfill({status:isAuth?401:200,contentType:"application/json",body:JSON.stringify(isAuth?{message:"Unauthorized"}:{version:"1.0",title:"Legal",content:"Synthetic legal fixture"})});
+  });
+  async function assertAuthCenter(inputId,buttonId,width){
+   await page.getByTestId(inputId).waitFor({state:"visible"});
+   await page.evaluate(()=>document.fonts.ready);
+   const got=await page.evaluate(({inputId,buttonId})=>{
+    const card=document.querySelector('[data-testid="auth-card"]');
+    const header=card.firstElementChild,content=card.lastElementChild;
+    const input=document.querySelector('[data-testid="'+inputId+'"]');
+    const button=document.querySelector('[data-testid="'+buttonId+'"]');
+    const r=e=>e.getBoundingClientRect();
+    const mid=e=>(r(e).left+r(e).right)/2;
+    const center=mid(card);
+    return {pageDelta:Math.abs(center-innerWidth/2),headerDelta:Math.abs(mid(header)-center),contentDelta:Math.abs(mid(content)-center),inputDelta:Math.abs(mid(input)-center),buttonDelta:Math.abs(mid(button)-center),widthDelta:Math.abs(r(input).width-r(button).width),padding:getComputedStyle(card).paddingLeft,left:r(input).left,right:r(input).right,overflow:document.documentElement.scrollWidth-innerWidth};
+   },{inputId,buttonId});
+   for(const key of ["pageDelta","headerDelta","contentDelta","inputDelta","buttonDelta","widthDelta","overflow"]) assert(got[key]<=2,JSON.stringify({width,inputId,key,...got}));
+   assert.equal(got.padding,"0px",JSON.stringify(got));
+   assert(got.left>=0&&got.right<=width+1,JSON.stringify(got));
+  }
+  for(const width of [320,375,768,1280,1440]){
+   await page.setViewportSize({width,height:width<768?812:900});
+   await page.goto("http://127.0.0.1:"+server.address().port+"/?auth-layout=1");
+   await assertAuthCenter("input-login-email","button-login-submit",width);
+   assert.equal(await page.getByTestId("tab-register").getAttribute("href"),"/brokers");
+   await page.getByTestId("link-forgot-password").click();
+   await assertAuthCenter("input-forgot-email","button-forgot-submit",width);
+   await page.getByTestId("button-cancel-forgot").click();
+   await page.getByTestId("input-login-email").waitFor({state:"visible"});
+   console.log("PASS auth card centering and recovery navigation",width);
   }
  } finally {await browser.close();server.close();}
 })().catch(e=>{console.error(e);server.close();process.exitCode=1;});
