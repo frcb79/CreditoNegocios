@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 import { isSidebarItemActive } from "@/lib/sidebarNavigation";
+import { summarizeApprovalTargets } from "@/lib/approvalCounts";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { buildApiUrl } from "@/lib/runtimeConfig";
@@ -131,13 +132,7 @@ export default function Sidebar() {
     enabled: isFullAdmin,
   });
 
-  const winnersPendingDispersal = allTargets?.filter(
-    (t: any) => (t.status === 'selected_winner' || t.isWinner) && t.status !== 'dispersed'
-  ).length || 0;
-
-  const totalPendingAdmin = allTargets?.filter(
-    (t: any) => t.status === 'pending_admin'
-  ).length || 0;
+  const approvalCounts = summarizeApprovalTargets(allTargets || []);
 
   const { data: userTenants } = useQuery<any[]>({
     queryKey: ["/api/tenants"],
@@ -326,7 +321,7 @@ export default function Sidebar() {
               const IconComp = item.icon;
               const pendingBadgeCount =
                 item.href === '/solicitudes-pendientes'
-                  ? (winnersPendingDispersal > 0 ? winnersPendingDispersal : totalPendingAdmin)
+                  ? approvalCounts.actionableRequests
                   : 0;
               
               return (
@@ -357,27 +352,21 @@ export default function Sidebar() {
                     {collapsed && pendingBadgeCount > 0 && (
                       <span
                         className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold bg-amber-700 text-white flex items-center justify-center tabular-nums"
-                        aria-label={`${pendingBadgeCount} aprobaciones pendientes`}
+                        aria-label={`${pendingBadgeCount} solicitudes con acciones pendientes`}
                       >
                         {pendingBadgeCount > 99 ? '99+' : pendingBadgeCount}
                       </span>
                     )}
-                    {!collapsed && item.href === '/solicitudes-pendientes' && winnersPendingDispersal > 0 && (
-                      <span
-                        className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-700 text-white tabular-nums"
-                        title={`${winnersPendingDispersal} propuesta(s) ganadora(s) por dispersar`}
-                      >
-                        {winnersPendingDispersal}
-                      </span>
-                    )}
-                    {!collapsed && item.href === '/solicitudes-pendientes' && winnersPendingDispersal === 0 && totalPendingAdmin > 0 && (
+                    {!collapsed && pendingBadgeCount > 0 && (
                       <span
                         className={cn(
                           "ml-auto inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums",
                           isActive ? "bg-white/20 text-white" : "bg-amber-100 text-amber-900 border border-amber-300"
                         )}
+                        title={`${approvalCounts.pendingRequests} solicitudes por revisar · ${approvalCounts.pendingTargets} alternativas · ${approvalCounts.winnerRequests} solicitudes por dispersar`}
+                        aria-label={`${pendingBadgeCount} solicitudes con acciones pendientes`}
                       >
-                        {totalPendingAdmin}
+                        {pendingBadgeCount > 99 ? '99+' : pendingBadgeCount}
                       </span>
                     )}
                   </div>

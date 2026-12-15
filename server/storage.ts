@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { PaymentProof } from "./commissionPaymentProof";
 import { randomUUID, createHash } from "crypto";
 import { annualCourtesyExpiry } from "./invitationWelcomePromo";
 import { assertTargetReviewMutable, externalProposalReviewNote, type ExternalProposalReview } from "./targetReviewTransitions";
@@ -363,6 +364,7 @@ export interface IStorage {
     expected: Commission;
     updates: Partial<Commission>;
     audit: InsertCommissionAuditLog;
+    proof: PaymentProof;
   }): Promise<{ commission: Commission; alreadyPaid: boolean }>;
   getCommissionAuditLogs(commissionId: string): Promise<CommissionAuditLog[]>;
 

@@ -1,3 +1,4 @@
+import ChangeClientProfile from "@/components/Clients/ChangeClientProfile";
 import { useAuth } from "@/hooks/useAuth";
 import ProspectCompletionLinkButton from "@/components/Clients/ProspectCompletionLinkButton";
 import { useState } from "react";
@@ -317,7 +318,8 @@ export default function ClientDetailPage() {
         title={clientName || "Cliente"}
         subtitle={`Expediente comercial • RFC: ${client.rfc || 'No registrado'}`}
       >
-        <div className="flex items-center space-x-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {user?.role==="super_admin" && <ChangeClientProfile key={client.id+":"+client.type} id={client.id} type={client.type} onChanged={()=>setLocation(`/clientes?edit=${client.id}`)}/>}
           <Button
             variant="outline"
             size="sm"

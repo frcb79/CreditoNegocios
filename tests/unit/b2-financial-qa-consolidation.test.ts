@@ -1,3 +1,4 @@
+import {installManualPaymentTestDouble} from "../fixtures/manual-payment-test-double";
 import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import express from "express";
@@ -15,9 +16,11 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
   let app: express.Express;
   let server: Server;
   let currentAuthUser: any = null;
+  let restorePaymentDouble: (()=>void)|undefined;
 
   beforeAll(async () => {
     process.env.NODE_ENV = "test";
+    restorePaymentDouble=installManualPaymentTestDouble(storage);
     app = express();
     app.use(express.json());
 
@@ -41,6 +44,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
   });
 
   afterAll(async () => {
+    restorePaymentDouble?.();
     cron.getTasks().forEach((task: any) => task.stop());
     if (server && (server as any).listening) {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -305,11 +309,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
 
       currentAuthUser = admin;
       const res = await request(app)
-        .post(`/api/commissions/${commission.id}/mark-paid`)
-        .send({
-          notes: "Liquidación consolidada al Master Broker por transferencia SPEI",
-          reference: "SPEI-BBVA-20261012-778899",
-        });
+        .post(`/api/commissions/${commission.id}/mark-paid`).field("notes","Liquidación consolidada al Master Broker por transferencia SPEI").field("reference","SPEI-BBVA-20261012-778899").field("effectiveDate","2026-01-01").attach("proof",Buffer.from("%PDF-test"),{filename:"test.pdf",contentType:"application/pdf"});
 
       expect(res.status).toBe(200);
       expect(res.body.commission.status).toBe("paid");
@@ -364,9 +364,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
       expect(audit.payoutAmount).toBe(2000);
       expect(audit.networkObligation?.masterBrokerId).toBe(master.id);
       currentAuthUser = admin;
-      const res = await request(app).post(`/api/commissions/${commission.id}/mark-paid`).send({
-        notes: "Transferencia manual confirmada a Master", reference: "SPEI-RED-CERO-20261012",
-      });
+      const res = await request(app).post(`/api/commissions/${commission.id}/mark-paid`).field("notes","Transferencia manual confirmada a Master").field("reference","SPEI-RED-CERO-20261012").field("effectiveDate","2026-01-01").attach("proof",Buffer.from("%PDF-test"),{filename:"test.pdf",contentType:"application/pdf"});
       expect(res.status).toBe(200);
       expect(res.body.commission.providerResponse.payoutBeneficiary.userId).toBe(master.id);
       expect(res.body.commission.providerResponse.networkObligation.brokerShare).toBe(2000);
@@ -410,11 +408,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
 
       currentAuthUser = admin;
       const res = await request(app)
-        .post(`/api/commissions/${commission.id}/mark-paid`)
-        .send({
-          notes: "Pago directo a Broker independiente",
-          reference: "SPEI-SANTANDER-DIRECTO-001",
-        });
+        .post(`/api/commissions/${commission.id}/mark-paid`).field("notes","Pago directo a Broker independiente").field("reference","SPEI-SANTANDER-DIRECTO-001").field("effectiveDate","2026-01-01").attach("proof",Buffer.from("%PDF-test"),{filename:"test.pdf",contentType:"application/pdf"});
 
       expect(res.status).toBe(200);
       expect(res.body.commission.status).toBe("paid");
@@ -470,11 +464,7 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
 
       currentAuthUser = admin;
       const res = await request(app)
-        .post(`/api/commissions/${commission.id}/mark-paid`)
-        .send({
-          notes: "Pago directo a Master por originación propia",
-          reference: "SPEI-BBVA-MD-002",
-        });
+        .post(`/api/commissions/${commission.id}/mark-paid`).field("notes","Pago directo a Master por originación propia").field("reference","SPEI-BBVA-MD-002").field("effectiveDate","2026-01-01").attach("proof",Buffer.from("%PDF-test"),{filename:"test.pdf",contentType:"application/pdf"});
 
       expect(res.status).toBe(200);
       expect(res.body.commission.status).toBe("paid");

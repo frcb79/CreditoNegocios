@@ -1,3 +1,4 @@
+import { DAILY_CREDIT_REPORT_SCHEMA_SQL } from "../server/dailyCreditReportSchema";
 /** Isolated SQL regression: runs with Node/tsx, never with Jest's VM loader. */
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
@@ -57,11 +58,15 @@ test("Resend delivery audit handles duplicate and out-of-order events", async ()
     assert.equal(count.rows[0].count, 5);
     await pg.exec("INSERT INTO public.resend_delivery_events(event_id,provider_message_id,event_type,occurred_at) VALUES ('event-open','email-invitation','email.opened',NOW()),('event-click','email-invitation','email.clicked',NOW())");
     await pg.exec("INSERT INTO public.commercial_mail_dispatches VALUES('p','broker-a',1,'sent','broker@example.test','email-commercial',now(),now()); INSERT INTO public.resend_delivery_events(event_id,provider_message_id,event_type,occurred_at) VALUES ('event-commercial','email-commercial','email.delivered',now())");
+    await pg.exec(DAILY_CREDIT_REPORT_SCHEMA_SQL);
+    await pg.exec("INSERT INTO public.daily_credit_report_events(report_date,recipient_email,status,request_count,provider_message_id,sent_at) VALUES ('2026-12-15','reports@example.test','sent',0,'email-daily-report',NOW()); INSERT INTO public.resend_delivery_events(event_id,provider_message_id,event_type,occurred_at) VALUES ('event-daily-report','email-daily-report','email.delivered',now())");
     const rows = (await pg.query<any>(EMAIL_DELIVERY_AUDIT_SQL)).rows;
+    assert.equal(rows.find(x=>x.kind==="daily_report")?.eventType,"email.delivered");
+    assert.equal(rows.find(x=>x.kind==="daily_report")?.email,"reports@example.test");
     assert.equal(rows.find(x=>x.kind==="commercial")?.eventType,"email.delivered");
     assert.equal(rows.find(x=>x.kind==="invitation")?.opened,true);
     assert.equal(rows.find(x=>x.kind==="invitation")?.clicked,true);
-    assert.equal(rows.length, 7);
+    assert.equal(rows.length, 8);
     assert.equal(rows.find(x => x.kind === "welcome")?.eventType, "email.bounced");
     assert.equal(rows.find(x => x.kind === "reminder" && x.reminderDay === 15)?.eventType, null);
     assert.equal(rows.find(x => x.kind === "reminder" && x.reminderDay === 3)?.dispatchStatus, "uncertain");
@@ -73,6 +78,6 @@ test("Resend delivery audit handles duplicate and out-of-order events", async ()
     assert.equal(rows.find(x => x.kind === "provider_only")?.email, null);
     assert.equal(rows.filter(x => x.kind === "provider_only").length, 1);
     assert.ok(rows.filter(x => x.kind !== "provider_only").every(x =>
-      ["broker@example.test", "reinvited@example.test"].includes(x.email)));
+      ["broker@example.test", "reinvited@example.test", "reports@example.test"].includes(x.email)));
   } finally { await pg.close(); }
 });

@@ -98,6 +98,8 @@ jobs:
         run: node scripts/test-commission-economics-ui.cjs
       - name: Commission economics and payout integrity regression
         run: npx jest -c jest.config.cjs --runInBand --coverage=false --forceExit tests/unit/commission-payout-integrity.test.ts
+      - name: December administrative and financial focal tests
+        run: npx jest -c jest.config.cjs --runInBand --coverage=false tests/unit/approval-counts.test.ts tests/unit/global-directory.test.ts tests/unit/daily-credit-report.test.ts tests/unit/commission-payment-proof.test.ts tests/unit/client-profile-change.test.ts
       - name: Master V5 preview unit tests
         run: npx jest -c jest.config.cjs --runInBand tests/unit/master-v5-preview.test.ts tests/unit/master-v5-template-resolver.test.ts
 
@@ -275,6 +277,7 @@ jobs:
             tests/integration/postgres-network-rates-atomic.test.ts
             tests/integration/postgres-staging-schema-repair.test.ts
             tests/integration/postgres-historical-credit-intake.test.ts
+            tests/integration/postgres-client-profile-change.test.ts
           )
           selected=()
           for i in "${!tests[@]}"; do

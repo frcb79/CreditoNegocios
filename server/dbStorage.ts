@@ -1,3 +1,4 @@
+import type { PaymentProof } from "./commissionPaymentProof";
 import { db, pool } from "./db";
 import { 
   users, clients, credits, financialInstitutions, 
@@ -3871,6 +3872,7 @@ export class DbStorage implements IStorage {
     expected: Commission;
     updates: Partial<Commission>;
     audit: InsertCommissionAuditLog;
+    proof: PaymentProof;
   }): Promise<{ commission: Commission; alreadyPaid: boolean }> {
     const reference = String(params.updates.trackingKey || "").trim();
     if (!reference || params.updates.status !== "paid" || params.audit.commissionId !== params.commissionId) {
@@ -3913,12 +3915,18 @@ export class DbStorage implements IStorage {
         .returning();
       if (!updated) throw new Error("MANUAL_PAYOUT_CONCURRENT_CHANGE");
 
-      // If audit insertion fails, the paid state rolls back with it.
+      const proof=params.proof;
+      await tx.execute(sql`INSERT INTO public.commission_payment_proofs
+        (commission_id,file_name,mime_type,file_bytes,sha256,effective_date,uploaded_by)
+        VALUES(${params.commissionId},${proof.fileName},${proof.mimeType},decode(${proof.bytes.toString("hex")},'hex'),${proof.sha256},${proof.effectiveDate},${params.updates.paidBy})`);
+
+      // If audit insertion fails, the paid state and the proof roll back with it.
       await tx.insert(commissionAuditLogs).values({
         ...params.audit,
         commissionId: params.commissionId,
         previousStatus: "approved",
         newStatus: "paid",
+        details: { ...((params.audit.details as Record<string,unknown>)||{}), paymentProofSha256: proof.sha256, effectivePaymentDate: proof.effectiveDate },
       });
       return { commission: updated, alreadyPaid: false };
     });

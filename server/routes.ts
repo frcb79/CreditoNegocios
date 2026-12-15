@@ -1,3 +1,6 @@
+import { changeClientProfile, ClientProfileChangeError } from "./clientProfileChange";
+import { registerCommissionProofRoutes, requirePaymentProofSuperAdmin, parseCommissionProof } from "./commissionPaymentProofRoutes";
+import { validatePaymentProof } from "./commissionPaymentProof";
 import { registerCommercialMailDraftRoutes } from "./commercialMailDraftRoutes";
 import { checkProspectIntakeSchemaReadiness } from "./prospectIntakeSchema";
 import { registerProspectCompletionRoutes } from "./prospectCompletionRoutes";
@@ -21,6 +24,7 @@ import { pool } from "./db";
 import { historicalCreditIntakeSchema,historicalCreditReviewSchema } from "../shared/historicalCreditIntake";
 import { recordHistoricalCreditIntake,listHistoricalCreditIntakes,reconcileHistoricalCreditIntake,historicalMasterOptions,HistoricalIntakeError } from "./historicalCreditIntakeService";
 import { runBrokerInvitationReminders } from "./brokerInvitationReminders";
+import { runDailyCreditReport } from "./dailyCreditReport";
 import { storage, type IStorage } from "./storage";
 import { canViewSubmissionByOrigin, canViewCreditByOrigin, canEditCreditByOrigin, summarizeCommercialAccountActivity, isActiveSubmissionPipelineStatus, isSubmissionAwaitingReview, isEventWithinPeriod, confirmedVolumeWithinPeriod } from "./dashboardVisibility";
 import { loadPublishedCommissionOffers, masterSafeCeilings } from "./commercialRatesView";
@@ -1358,6 +1362,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerProspectCompletionRoutes(app, broadcastToUser);
   registerProspectAutoMatchingRoutes(app);
   registerBrokerDossierRoutes(app);
+  registerCommissionProofRoutes(app);
 
   // Auth routes
   app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
@@ -4602,6 +4607,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post('/api/clients/:id/change-profile', isAuthenticated, requireModuleAndAction('clientes', 'edit'), async (req: any, res) => {
+    try {
+      const actorId=req.user?.claims?.sub||req.user?.id;
+      const actor=await storage.getUser(actorId);
+      if(actor?.role!=="super_admin")return res.status(403).json({message:"Solo Super Admin."});
+      return res.json(await changeClientProfile(req.params.id,actorId,req.body));
+    }catch(e){
+      if(e instanceof ClientProfileChangeError)return res.status(e.status).json({message:e.message});
+      return res.status(503).json({message:"No fue posible cambiar el perfil. No se confirmó ningún cambio."});
+    }
+  });
+
   app.put('/api/clients/:id', isAuthenticated, requireModuleAndAction('clientes', 'edit'), async (req: any, res) => {
     try {
       const { id } = req.params;
@@ -4635,8 +4652,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           message: "La identidad y atribución del cliente no se cambia mediante edición general.",
         });
       }
+      if(Object.prototype.hasOwnProperty.call(req.body||{},"type") && req.body.type!==(authResult.client as any).type)
+        return res.status(409).json({code:"CLIENT_PROFILE_CHANGE_REQUIRED",message:"Usa el procedimiento autorizado de cambio de perfil."});
       const clientData = updatedInsertClientSchema.partial().parse(req.body);
-      for (const key of clientIdentityFields) delete (clientData as any)[key];
+      for (const key of [...clientIdentityFields,"type"]) delete (clientData as any)[key];
       const client = await storage.updateClient(id, clientData);
       
       if (!client) {
@@ -7456,10 +7475,10 @@ function maskCLABE(clabe?: string | null): string | null {
   });
 
   // Mark commission as paid manually (Super Admin only)
-  app.post('/api/commissions/:id/mark-paid', isAuthenticated, requireModuleAndAction('comisiones', 'approve_disperse'), async (req: any, res) => {
+  app.post('/api/commissions/:id/mark-paid', isAuthenticated, requireModuleAndAction('comisiones', 'approve_disperse'), requirePaymentProofSuperAdmin, parseCommissionProof, async (req: any, res) => {
     try {
       const { id } = req.params;
-      const { notes, reference } = req.body;
+      const { notes, reference } = req.body || {};
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
 
@@ -7625,6 +7644,9 @@ function maskCLABE(clabe?: string | null): string | null {
         });
       }
 
+      let paymentProof;
+      try { paymentProof = validatePaymentProof(req.file, req.body?.effectiveDate); }
+      catch(e) { return res.status(400).json({message:(e as Error).message}); }
       // REGLA 1 (COM-03/06, PAG-08/13/14): Crédito Negocios paga exclusivamente al Master por operaciones de su red.
       // El pago comprende la participación del Master y la de sus Brokers. El Master paga posteriormente a sus Brokers.
       // Se conserva el desglose y se registra la obligación Master->Broker como pending_master_payout SIN marcarla pagada por CN.
@@ -7686,19 +7708,12 @@ function maskCLABE(clabe?: string | null): string | null {
         },
       };
 
-      // Cast to the common contract: MemStorage deliberately lacks this optional PG method.
+      // Payment state, audit and evidence must commit in the same PostgreSQL transaction.
       const payoutStorage: IStorage = storage;
-      const settled = payoutStorage.recordManualCommissionPayment
-        ? await payoutStorage.recordManualCommissionPayment({
-            commissionId: id, expected: commission,
-            updates: manualPaymentUpdates, audit: manualPaymentAudit,
-          })
-        : { commission: (await storage.updateCommission(id, manualPaymentUpdates))!, alreadyPaid: false };
-
-      // MemStorage remains a test implementation; live DbStorage settles audit in the transaction.
-      if (!payoutStorage.recordManualCommissionPayment) {
-        await storage.createCommissionAuditLog(manualPaymentAudit);
-      }
+      if (!payoutStorage.recordManualCommissionPayment) return res.status(503).json({message:"Almacenamiento transaccional de pagos no disponible."});
+      const settled = await payoutStorage.recordManualCommissionPayment({
+        commissionId: id, expected: commission, updates: manualPaymentUpdates, audit: manualPaymentAudit, proof: paymentProof,
+      });
       if (settled.alreadyPaid) {
         return res.json({ message: "La comisión ya estaba marcada como pagada", commission: settled.commission, alreadyPaid: true });
       }
@@ -7738,7 +7753,8 @@ function maskCLABE(clabe?: string | null): string | null {
 
       res.json({ message: "Comisión marcada como pagada exitosamente", commission: updated });
     } catch (error: any) {
-      console.error("Error marking commission as paid:", error);
+      // Database exceptions may include binary proof bytes as query parameters.
+      console.error("[Manual payout] Settlement failed", { code: typeof error?.code === "string" ? error.code : "UNKNOWN" });
       if (typeof error?.message === "string" && error.message.startsWith("MANUAL_PAYOUT_")) {
         return res.status(409).json({
           code: error.message,
@@ -14393,6 +14409,12 @@ function maskCLABE(clabe?: string | null): string | null {
     } catch (error) {
       console.error("[Invites] Daily reminder task failed:", error);
     }
+  }, { timezone: "America/Mexico_City" });
+
+  // Report for the previous complete calendar day; repeated checks are DB-deduplicated.
+  cron.schedule("5,20,35,50 * * * *", async () => {
+    try { await runDailyCreditReport(); }
+    catch { console.error("[Daily report] Database or scheduling failure"); }
   }, { timezone: "America/Mexico_City" });
 
   // Cron job for credit expiration alerts
