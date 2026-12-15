@@ -1,4 +1,5 @@
 import ChangeClientProfile from "@/components/Clients/ChangeClientProfile";
+import AdminProspectEvaluations from "@/components/Clients/AdminProspectEvaluations";
 import { useAuth } from "@/hooks/useAuth";
 import ProspectCompletionLinkButton from "@/components/Clients/ProspectCompletionLinkButton";
 import { useState } from "react";
@@ -355,6 +356,7 @@ export default function ClientDetailPage() {
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6">
         {user?.id === client.brokerId && <div className="flex justify-end mb-4"><ProspectCompletionLinkButton clientId={client.id} /></div>}
         <ClientProfileGuidance client={client} onEdit={() => handleEditClient(client)} />
+        {user?.role==="super_admin" && <AdminProspectEvaluations clientId={client.id} /> }
 
         {/* Institutional Profile Header Card */}
         <div className="bg-white border border-slate-200/80 rounded-xl p-5 shadow-xs">

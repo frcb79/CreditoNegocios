@@ -7,6 +7,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { buildApiUrl } from "@/lib/runtimeConfig";
 import SuperAdminLegalEvidenceDialog from "./SuperAdminLegalEvidenceDialog";
 import SuperAdminBrokerOverview from "./SuperAdminBrokerOverview";
+import AdminProspectingLinks from "@/components/Commercial/AdminProspectingLinks";
 import { getDocumentTitle } from "@shared/legalDocuments";
 import { type User } from "@shared/schema";
 
@@ -39,7 +40,7 @@ export default function SuperAdminBrokerDossierDialog({ user, allUsers, onClose 
     <DialogContent className="max-w-5xl w-[96vw] max-h-[92dvh] overflow-y-auto bg-[#f3f7f9] p-4 sm:p-6" data-testid="broker-dossier">
       <DialogHeader><DialogTitle>Expediente · {[user?.firstName, user?.lastName].filter(Boolean).join(" ")}</DialogTitle><DialogDescription>Datos, accesos, documentos personales y convenios del asesor. Consulta exclusiva de Super Admin.</DialogDescription></DialogHeader>
       {dossier.isLoading ? <p role="status">Consultando expediente…</p> : dossier.isError ? <div role="alert">No se pudo consultar el expediente. <Button onClick={() => dossier.refetch()}>Reintentar</Button></div> : data && <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="flex flex-wrap h-auto gap-1 mb-4 bg-white border p-1.5 rounded-xl justify-start">{[["resumen", "Resumen"], ["perfil", "Datos y cuenta"], ["documentos", "Documentos"], ["convenios", "Convenios y firmas"], ["actividad", "Actividad"]].map(([id, title]) => <TabsTrigger key={id} value={id} className="whitespace-normal min-h-10 data-[state=active]:bg-[#ebf4ff] data-[state=active]:text-[#05478a]">{title}</TabsTrigger>)}</TabsList>
+        <TabsList className="flex flex-wrap h-auto gap-1 mb-4 bg-white border p-1.5 rounded-xl justify-start">{[["resumen", "Resumen"], ["perfil", "Datos y cuenta"], ["documentos", "Documentos"], ["convenios", "Convenios y firmas"], ["actividad", "Actividad"], ["prospeccion", "Prospección"]].map(([id, title]) => <TabsTrigger key={id} value={id} className="whitespace-normal min-h-10 data-[state=active]:bg-[#ebf4ff] data-[state=active]:text-[#05478a]">{title}</TabsTrigger>)}</TabsList>
         <TabsContent value="resumen" className="space-y-4 text-sm">
           <Details value={{ nombre: `${data.user.firstName || ""} ${data.user.lastName || ""}`, email: data.user.email, rol: data.user.role === "master_broker" ? "Master Broker" : "Broker", estado: data.user.registrationStatus === "pending" ? "Pendiente de registro" : data.user.registrationStatus === "awaiting_first_access" ? "Registro completo · pendiente de primer acceso" : data.user.status === "active" ? "Activo · acceso confirmado" : data.user.status, cuentaCreada: date(data.user.createdAt), primerAccesoRegistrado: data.user.hasAccessed ? data.user.firstAccessAt ? date(data.user.firstAccessAt) : "Acceso histórico confirmado; fecha original no disponible" : "Pendiente", ultimoAccesoRegistrado: date(data.user.lastAccessAt), master: data.user.master ? `${data.user.master.name} · ${data.user.master.email}` : "Cuenta directa", aceptaciones: data.acceptances.length, documentosCargados: data.documents.length }} />
           <div className="rounded border p-3"><h3 className="font-semibold mb-2">Aceptaciones registradas</h3>{data.acceptances.length ? data.acceptances.map(a => <p key={a.id}>{getDocumentTitle(a.document)} · v{a.version} · {date(a.acceptedAt)}</p>) : <p>Sin aceptaciones registradas.</p>}<Button variant="outline" className="mt-3" onClick={() => setTab("convenios")}>Ver convenios y evidencia de firma</Button></div>
@@ -53,6 +54,7 @@ export default function SuperAdminBrokerDossierDialog({ user, allUsers, onClose 
         })}</TabsContent>
         <TabsContent value="convenios">{tab === "convenios" && <SuperAdminLegalEvidenceDialog key={user?.id} user={user} onClose={() => {}} embedded />}</TabsContent>
         <TabsContent value="actividad" className="space-y-2 text-sm"><p className="text-muted-foreground">Últimos 100 eventos registrados. Las fechas originales anteriores a la bitácora pueden no estar disponibles.</p>{data.activity.length ? data.activity.map(a => <article key={a.id} className="border rounded p-3"><p className="font-medium">{actions[a.action] || "Movimiento de plataforma"}</p><p>{date(a.createdAt)} · {a.newState === "success" ? "Completado" : "No completado"}</p><p className="text-xs text-muted-foreground">{a.method} {a.route}</p></article>) : <p>Sin eventos en la bitácora actual.</p>}</TabsContent>
+        <TabsContent value="prospeccion">{tab==="prospeccion"&&user?.id&&<AdminProspectingLinks ownerId={user.id}/>}</TabsContent>
       </Tabs>}
     </DialogContent>
   </Dialog>;

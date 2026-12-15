@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
 import type { PoolClient } from "pg";
+import { getTableColumns } from "drizzle-orm";
+import { clients } from "../shared/schema";
+import { clientProfileBaseSchema, profileForPublicSubmission } from "../shared/clientProfileValidation";
+import { prospectFinancingSchema } from "../shared/prospectFinancing";
 import { pool } from "./db";
 import { storage } from "./storage";
 import { matchPublishedCatalog } from "./matching/catalog";
@@ -215,6 +219,36 @@ type Preapplication = {
   input_hash:string; status:string;
 };
 
+/** Rebuild the snapshot only after an authorized human confirms the corrected
+ * profile has been reviewed. Lock client first, then the preapplication. */
+export async function prepareCorrectedProspect(leadId:string,ownerId:string,clientId:string){
+ const tx=await pool.connect();
+ try{
+  await tx.query("BEGIN");
+  const c=(await tx.query("SELECT * FROM public.clients WHERE id=$1 FOR UPDATE",[clientId])).rows[0];
+  const p=(await tx.query(`SELECT p.* FROM public.prospect_preapplications p
+    JOIN public.commercial_marketing_leads l ON l.id=p.lead_id
+    WHERE p.lead_id=$1 AND p.owner_user_id=$2 AND p.client_id=$3
+      AND l.owner_user_id=p.owner_user_id AND l.tenant_id IS NOT DISTINCT FROM p.tenant_id
+    FOR UPDATE OF p`,[leadId,ownerId,clientId])).rows[0];
+  if(!c||!p||c.broker_id!==ownerId||c.tenant_id!==p.tenant_id||
+     p.status!=="awaiting_details"||p.profile_snapshot?.profileCorrectionRequired!==true||
+     c.type!==p.profile_snapshot.type||!prospectFinancingSchema.safeParse(p.financing_data).success){
+    await tx.query("ROLLBACK");return false;
+  }
+  const cols=getTableColumns(clients);
+  const allowed=clientProfileBaseSchema.shape;
+  const profile=profileForPublicSubmission(Object.fromEntries(Object.entries(cols)
+    .filter(([key,col])=>key in allowed && c[col.name]!=null)
+    .map(([key,col])=>[key,c[col.name]])));
+  const hash=prospectHash({profile,financing:p.financing_data,correctionHash:p.input_hash});
+  await tx.query(`UPDATE public.prospect_preapplications SET profile_snapshot=$2::jsonb,input_hash=$3,
+    status='pending',summary=NULL,details=NULL,catalog_hash=NULL,evaluated_at=NULL,updated_at=NOW() WHERE id=$1`,
+    [p.id,JSON.stringify(profile),hash]);
+  await tx.query("COMMIT");return true;
+ }catch(e){await tx.query("ROLLBACK").catch(()=>{});throw e;}finally{tx.release();}
+}
+
 /** Runs AFTER profile transaction commits. Errors never erase the captured lead. */
 export async function evaluateProspectPreapplication(
   leadId:string, ownerUserId:string,
@@ -228,21 +262,21 @@ export async function evaluateProspectPreapplication(
     if (!row) return pending;
     if (row.status === "evaluated") {
       const result=await pool.query<{summary:PublicProspectAssessment}>(
-        "SELECT summary FROM public.prospect_preapplications WHERE id=$1", [row.id]);
+        "SELECT summary FROM public.prospect_preapplications WHERE id=$1 AND input_hash=$2 AND status='evaluated'", [row.id,row.input_hash]);
       return result.rows[0]?.summary || pending;
     }
     // A public preliminary comparison uses the captured profile snapshot,
     // not the creation of an internal client record. Identity review remains
     // mandatory before any regulated origination or lender submission.
-    if (row.status === "awaiting_details" || !row.financing_data ||
+    if (row.status === "awaiting_details" || row.profile_snapshot?.profileCorrectionRequired===true || !row.financing_data ||
         !Object.keys(row.financing_data).length) return pending;
     const claim=await pool.query<Preapplication>(`
       UPDATE public.prospect_preapplications SET status='evaluating',updated_at=NOW()
-      WHERE id=$1 AND owner_user_id=$2
+      WHERE id=$1 AND owner_user_id=$2 AND input_hash=$3
         AND (status IN ('pending','failed','identity_review')
            OR (status='evaluating' AND updated_at < NOW()-INTERVAL '5 minutes'))
       RETURNING *
-    `,[row.id,ownerUserId]);
+    `,[row.id,ownerUserId,row.input_hash]);
     claimed=claim.rows[0];
     if (!claimed) return pending;
     const finance=claimed.financing_data as ProspectFinancing;
@@ -265,18 +299,19 @@ export async function evaluateProspectPreapplication(
     const tx=await pool.connect();
     try {
       await tx.query("BEGIN");
+      const done=await tx.query(`
+        UPDATE public.prospect_preapplications
+        SET status='evaluated',summary=$2::jsonb,details=$3::jsonb,
+          catalog_hash=$4,evaluated_at=NOW(),updated_at=NOW()
+        WHERE id=$1 AND status='evaluating' AND input_hash=$5 RETURNING id
+      `,[claimed.id,JSON.stringify(assessment),JSON.stringify(details),catalogHash,claimed.input_hash]);
+      if(!done.rowCount){await tx.query("ROLLBACK");return pending;}
       await tx.query(`
         INSERT INTO public.prospect_matching_evaluations
           (preapplication_id,input_hash,catalog_hash,summary,details)
         VALUES ($1,$2,$3,$4::jsonb,$5::jsonb)
         ON CONFLICT (preapplication_id,input_hash,catalog_hash) DO NOTHING
       `,[claimed.id,claimed.input_hash,catalogHash,JSON.stringify(assessment),JSON.stringify(details)]);
-      const done=await tx.query(`
-        UPDATE public.prospect_preapplications
-        SET status='evaluated',summary=$2::jsonb,details=$3::jsonb,
-          catalog_hash=$4,evaluated_at=NOW(),updated_at=NOW()
-        WHERE id=$1 AND status='evaluating' RETURNING id
-      `,[claimed.id,JSON.stringify(assessment),JSON.stringify(details),catalogHash]);
       if (done.rowCount) {
         await tx.query(`
           INSERT INTO public.notifications (user_id,type,title,message,data)
@@ -297,8 +332,8 @@ export async function evaluateProspectPreapplication(
   } catch (error) {
     console.error("[PROSPECT-MATCH] Evaluation unavailable", {code:(error as any)?.code||"MATCH_ERROR"});
     if (claimed) await pool.query(
-      "UPDATE public.prospect_preapplications SET status='failed',updated_at=NOW() WHERE id=$1 AND status='evaluating'",
-      [claimed.id]).catch(()=>{});
+      "UPDATE public.prospect_preapplications SET status='failed',updated_at=NOW() WHERE id=$1 AND status='evaluating' AND input_hash=$2",
+      [claimed.id,claimed.input_hash]).catch(()=>{});
     return pending;
   }
 }

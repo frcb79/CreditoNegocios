@@ -102,6 +102,40 @@ export function registerCampaignAcquisitionRoutes(app: Express, publish?: Prospe
     }
   });
 
+  // Only public reusable campaign links are recoverable. Individual links
+  // are stored as hashes; return state and dates, never the token or its hash.
+  app.get("/api/admin/commercial-resources/prospecting-links",isAuthenticated,async(req:any,res)=>{
+    res.setHeader("Cache-Control","private, no-store");
+    try{
+      const u=await identify(req);
+      if(u?.role!=="super_admin")return noAccess(res);
+      const input=z.object({ownerId:z.string().uuid().optional(),search:z.string().max(120).optional(),page:z.coerce.number().int().min(0).max(10000).default(0)}).strict().safeParse(req.query);
+      if(!input.success)return res.status(400).json({message:"Filtros inválidos"});
+      const {ownerId,search,page}=input.data;
+      const result=await pool.query(`
+        SELECT l.id,l.owner_user_id AS "ownerId",concat_ws(' ',u.first_name,u.last_name) AS advisor,
+          u.brand_name AS brand,u.role,l.created_at AS "createdAt",l.click_count AS clicks,
+          t.name AS campaign,CASE WHEN ${activeLinkCondition} THEN '/c/'||l.token ELSE NULL END AS path,
+          (${activeLinkCondition}) AS active,
+          (SELECT count(*)::int FROM public.commercial_marketing_leads m WHERE m.link_id=l.id) AS received,
+          count(*) OVER()::int AS total
+        FROM public.commercial_campaign_links l JOIN public.users u ON u.id=l.owner_user_id
+        LEFT JOIN public.commercial_resource_templates t ON t.id=l.template_id
+        WHERE ($1::varchar IS NULL OR l.owner_user_id=$1)
+          AND ($2::text IS NULL OR concat_ws(' ',u.first_name,u.last_name,u.brand_name,u.email) ILIKE '%'||$2||'%')
+        ORDER BY u.first_name,u.last_name,l.created_at DESC,l.id LIMIT 50 OFFSET $3`,
+        [ownerId||null,search?.trim()||null,page*50]);
+      const individual=ownerId?await pool.query(`
+        SELECT id,created_at AS "createdAt",expires_at AS "expiresAt",used_at AS "usedAt",
+          disabled_at AS "disabledAt",client_id AS "clientId",lead_id IS NOT NULL AS "hasLead",
+          CASE WHEN disabled_at IS NOT NULL THEN 'disabled' WHEN used_at IS NOT NULL THEN 'used'
+            WHEN expires_at<=NOW() THEN 'expired' ELSE 'available' END AS status
+        FROM public.prospect_completion_links WHERE owner_user_id=$1
+        ORDER BY created_at DESC LIMIT 100`,[ownerId]):{rows:[]};
+      return res.json({links:result.rows,total:result.rows[0]?.total||0,individual:individual.rows});
+    }catch{return res.status(503).json({message:"No fue posible consultar enlaces comerciales"});}
+  });
+
   app.get("/api/commercial-resources/overview", isAuthenticated, async (req: any, res) => {
     const user = await identify(req);
     if (!user || (!allowedOwner(user) && user.role !== "super_admin")) return noAccess(res);
@@ -131,7 +165,7 @@ export function registerCampaignAcquisitionRoutes(app: Express, publish?: Prospe
       const results = await pool.query(
         ["SELECT m.id,m.full_name,m.phone,m.email,m.product,m.amount_range,m.message,",
          "m.created_at,m.linked_client_id,m.profile_data,m.profile_received_at,m.source_channel,t.name AS campaign_name,t.channel,",
-         "p.status AS preapplication_status,p.summary AS preapplication_summary,p.financing_data AS financing,p.evaluated_at AS preapplication_evaluated_at",
+         "p.status AS preapplication_status,p.summary AS preapplication_summary,p.financing_data AS financing,p.evaluated_at AS preapplication_evaluated_at,COALESCE(p.profile_snapshot->>'profileCorrectionRequired','false')='true' AS profile_review_required",
          "FROM public.commercial_marketing_leads m",
          "LEFT JOIN public.prospect_preapplications p ON p.lead_id=m.id AND p.owner_user_id=m.owner_user_id",
          "LEFT JOIN public.commercial_resource_templates t ON t.id=m.template_id",
