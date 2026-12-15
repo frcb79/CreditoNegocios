@@ -7738,7 +7738,8 @@ function maskCLABE(clabe?: string | null): string | null {
 
       res.json({ message: "Comisión marcada como pagada exitosamente", commission: updated });
     } catch (error: any) {
-      console.error("Error marking commission as paid:", error);
+      // Database exceptions may include binary proof bytes as query parameters.
+      console.error("[Manual payout] Settlement failed", { code: typeof error?.code === "string" ? error.code : "UNKNOWN" });
       if (typeof error?.message === "string" && error.message.startsWith("MANUAL_PAYOUT_")) {
         return res.status(409).json({
           code: error.message,

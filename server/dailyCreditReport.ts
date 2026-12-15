@@ -25,6 +25,9 @@ ORDER BY s.created_at,s.id
 export async function runDailyCreditReport(now = new Date()) {
   if(process.env.NODE_ENV==="test" || process.env.RAILWAY_ENVIRONMENT_NAME!=="production" || process.env.DAILY_CREDIT_REPORT_ENABLED!=="true") return;
   const day=priorMexicoDate(now);
+  // Avoid repeated scans once this calendar day has been claimed.
+  const existing=await pool.query("SELECT 1 FROM public.daily_credit_report_events WHERE report_date=$1",[day]);
+  if(existing.rowCount) return;
   // Select before claiming; transient database failures do not consume the day.
   const {rows}=await pool.query<DailyCreditRow>(DAILY_CREDIT_ROWS_SQL,[day]);
   const claim=await pool.query(`INSERT INTO public.daily_credit_report_events(report_date,recipient_email,status,request_count)
