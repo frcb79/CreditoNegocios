@@ -20,7 +20,7 @@ pgDescribe("Client profile correction against isolated PostgreSQL",()=>{
    CREATE TABLE credit_submission_requests(id varchar,client_id varchar,status varchar);
    CREATE TABLE credit_submission_targets(request_id varchar,status varchar);
    CREATE TABLE commercial_opportunities(client_id varchar,converted_credit_id varchar,status varchar,initial_evidence_doc_url varchar,initial_evidence_validated_at timestamp);
-   CREATE TABLE prospect_preapplications(client_id varchar);
+   CREATE TABLE prospect_preapplications(id varchar PRIMARY KEY,client_id varchar,status varchar,profile_snapshot jsonb,financing_data jsonb,input_hash varchar,summary jsonb,details jsonb,catalog_hash varchar,evaluated_at timestamp,updated_at timestamp);
    CREATE TABLE documents(client_id varchar);
    CREATE TABLE client_credit_histories(client_id varchar);
    CREATE TABLE commercial_audit_logs(entity_type varchar,entity_id varchar,client_id varchar,broker_id varchar,performed_by varchar,action varchar,previous_state varchar,new_state varchar,metadata jsonb);
@@ -34,7 +34,14 @@ pgDescribe("Client profile correction against isolated PostgreSQL",()=>{
  afterAll(async()=>{if(p){for(const t of tables)await p.query("DROP TABLE IF EXISTS public."+t+" CASCADE");await p.end();}await pool.end();});
  const payload={expectedType:"fisica",newType:"fisica_empresarial",reason:"Error de captura",confirmed:true};
  test("PF to PFAE works before optional consent migration and archives previous profile",async()=>{
-  await expect(changeClientProfile("c1","sa",payload)).resolves.toMatchObject({id:"c1",type:"fisica_empresarial"});
+  await p.query(`INSERT INTO prospect_preapplications(id,client_id,status,profile_snapshot,financing_data,input_hash,summary,details,catalog_hash,evaluated_at)
+    VALUES('p1','c1','evaluated','{"type":"fisica","ingresoAnual":12345}','{"product":"simple","amount":100000,"termMonths":36,"purpose":"Capital de trabajo"}','original','{"status":"under_review"}','{}','catalog',now())`);
+  await expect(changeClientProfile("c1","sa",payload)).resolves.toMatchObject({id:"c1",type:"fisica_empresarial",invalidatedPreapplications:1});
+  const pre=(await p.query("SELECT status,profile_snapshot,summary,details,input_hash,financing_data FROM prospect_preapplications WHERE id='p1'")).rows[0];
+  expect(pre).toMatchObject({status:"awaiting_details",profile_snapshot:{type:"fisica_empresarial",profileCorrectionRequired:true},summary:null,details:null,financing_data:{amount:100000}});
+  expect(pre.input_hash).not.toBe("original");
+  const saved=(await p.query("SELECT previous_profile FROM client_profile_changes WHERE client_id='c1'")).rows[0].previous_profile;
+  expect(saved.preliminaryEvaluations[0]).toMatchObject({id:"p1",input_hash:"original",summary:{status:"under_review"},profile_snapshot:{type:"fisica"}});
   expect((await p.query("SELECT type,broker_id,rfc,profiling_data FROM clients WHERE id='c1'")).rows[0]).toEqual({type:"fisica_empresarial",broker_id:"b",rfc:"ABCD010101A12",profiling_data:null});
   expect((await p.query("SELECT previous_profile FROM client_profile_changes WHERE client_id='c1'")).rows[0].previous_profile.profiling_data).toBe("old");
   expect((await p.query("SELECT count(*)::int AS n FROM commercial_audit_logs WHERE client_id='c1'")).rows[0].n).toBe(1);

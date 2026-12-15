@@ -7,6 +7,7 @@ import CommercialLibraryToolbar, { INITIAL_LIBRARY_FILTERS } from "@/components/
 import CommercialTemplateCard from "@/components/Commercial/CommercialTemplateCard";
 import { filterCommercialTemplates } from "@/lib/commercialLibrary";
 import CampaignLinkPanel from "@/components/Commercial/CampaignLinkPanel";
+import AdminProspectingLinks from "@/components/Commercial/AdminProspectingLinks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -429,7 +430,7 @@ export default function CommercialResources() {
               </Button>
             </section>
           )}
-          {isSuperAdmin && <CommercialResourcesAdmin />}
+          {isSuperAdmin && <><AdminProspectingLinks /><CommercialResourcesAdmin /></>}
         </div>
       </main>
     </MainLayout>

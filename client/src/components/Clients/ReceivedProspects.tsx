@@ -27,6 +27,7 @@ export type ReceivedMarketingLead = {
   profile_received_at: string | null;
   source_channel: string | null;
   preapplication_status?: string | null;
+  profile_review_required?: boolean;
   preapplication_summary?: { status: string; institutionCount?: number; message?: string } | null;
   preapplication_evaluated_at?: string | null;
   financing?: { product?: string; amount?: number; termMonths?: number; purpose?: string } | null;
@@ -53,6 +54,7 @@ export default function ReceivedProspects({
   const [retryingMatch, setRetryingMatch] = useState(false);
   const matchDetails = useQuery<{
     status: string;
+    profileReviewRequired?: boolean;
     financing: {product?: string; amount?: number; termMonths?: number; purpose?: string};
     summary: {status:string;institutionCount?:number;message?:string} | null;
     details: {
@@ -76,7 +78,7 @@ export default function ReceivedProspects({
     setRetryingMatch(true);
     try {
       const response=await apiRequest("POST",
-        "/api/commercial-resources/received/" + encodeURIComponent(selectedMatch) + "/preapplication/retry",{});
+        "/api/commercial-resources/received/" + encodeURIComponent(selectedMatch) + "/preapplication/retry",matchDetails.data?.profileReviewRequired?{confirmed:true}:{});
       if(!response.ok)throw new Error("No fue posible repetir la evaluación");
       await cache.invalidateQueries({queryKey:["preapplication", selectedMatch]});
       await cache.invalidateQueries({queryKey:["/api/commercial-resources/received"]});
@@ -129,7 +131,7 @@ export default function ReceivedProspects({
                 {lead.email && <span className="inline-flex items-center gap-1 break-all"><Mail className="h-4 w-4 text-muted-foreground" /> {lead.email}</span>}
               </div>
               {lead.preapplication_status && <p className="text-sm rounded-md bg-muted px-3 py-2">
-                <strong>Pre-solicitud:</strong> {lead.preapplication_status === "evaluated"
+                <strong>Pre-solicitud:</strong> {lead.profile_review_required ? "Perfil corregido: revisar y recalcular" : lead.preapplication_status === "evaluated"
                   ? (lead.preapplication_summary?.status === "possible_options"
                     ? String(lead.preapplication_summary?.institutionCount || 0) + " instituciones con alternativas preliminares"
                     : "Evaluación preliminar: revisar información")
@@ -172,7 +174,7 @@ export default function ReceivedProspects({
           </DialogHeader>
           {matchDetails.isLoading ? <p>Consultando evaluación...</p> : matchDetails.isError ? <p role="alert">No fue posible cargar el detalle.</p> :
             matchDetails.data && <div className="space-y-4 text-sm">
-              <p><strong>Estado:</strong> {matchDetails.data.status === "evaluated" ? "Evaluación completada" :
+              <p><strong>Estado:</strong> {matchDetails.data.profileReviewRequired ? "Perfil corregido: evaluación anterior archivada" : matchDetails.data.status === "evaluated" ? "Evaluación completada" :
                 matchDetails.data.status === "identity_review" ? "Validar identidad antes de evaluar" :
                 matchDetails.data.status === "awaiting_details" ? "Datos de financiamiento pendientes" :
                 "Evaluación pendiente"}</p>
@@ -194,9 +196,9 @@ export default function ReceivedProspects({
                     </div>)}
                 </div>)}
               </>}
-              {["failed","pending","identity_review"].includes(matchDetails.data.status) &&
-                <Button size="sm" variant="outline" onClick={()=>void retryMatch().catch(()=>{})} disabled={retryingMatch}>
-                  {retryingMatch ? "Evaluando..." : matchDetails.data.status === "identity_review" ? "Evaluar después de vincular cliente" : "Reintentar matching"}
+              {(matchDetails.data.profileReviewRequired||["failed","pending","identity_review"].includes(matchDetails.data.status)) &&
+                <Button size="sm" variant="outline" onClick={()=>{if(!matchDetails.data?.profileReviewRequired||window.confirm("¿Ya revisaste y guardaste los datos del perfil corregido?"))void retryMatch().catch(()=>{});}} disabled={retryingMatch}>
+                  {retryingMatch ? "Evaluando..." : matchDetails.data.profileReviewRequired ? "Confirmar perfil revisado y recalcular" : matchDetails.data.status === "identity_review" ? "Evaluar después de vincular cliente" : "Reintentar matching"}
                 </Button>}
               <p className="text-xs text-muted-foreground">Solo registro interno; el envío a una financiera requiere el flujo autorizado de gestión de crédito.</p>
             </div>}

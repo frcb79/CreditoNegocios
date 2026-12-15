@@ -19,7 +19,7 @@ export default function ChangeClientProfile({id,type,onChanged}:{id:string;type:
  const changesEntity=isClientProfileType(type)&&!!next&&crossesLegalPerson(type,next);
  const data={expectedType:type,newType:next,reason,confirmed,...(changesEntity?{fiscalIdentity:identity}:{})};
  const valid=clientProfileChangeSchema.safeParse(data);
- const mutation=useMutation({mutationFn:async()=>(await apiRequest("POST",`/api/clients/${encodeURIComponent(id)}/change-profile`,data)).json(),onSuccess:async()=>{await qc.invalidateQueries({queryKey:["/api/clients"]});await qc.invalidateQueries({queryKey:["matching"]});invalidateAllCreditQueries(qc);toast({title:"Perfil actualizado",description:"Completa y valida los datos financieros del nuevo perfil."});setOpen(false);onChanged();},onError:(e:Error)=>toast({title:"No se cambió el perfil",description:e.message,variant:"destructive"})});
+ const mutation=useMutation({mutationFn:async()=>(await apiRequest("POST",`/api/clients/${encodeURIComponent(id)}/change-profile`,data)).json(),onSuccess:async()=>{await qc.invalidateQueries({queryKey:["/api/clients"]});await qc.invalidateQueries({queryKey:["matching"]});await qc.invalidateQueries({queryKey:["/api/admin/clients",id,"preapplications"]});await qc.invalidateQueries({queryKey:["/api/commercial-resources/received"]});await qc.invalidateQueries({queryKey:["preapplication"]});invalidateAllCreditQueries(qc);toast({title:"Perfil actualizado",description:"Completa y valida los datos financieros del nuevo perfil."});setOpen(false);onChanged();},onError:(e:Error)=>toast({title:"No se cambió el perfil",description:e.message,variant:"destructive"})});
  if(!isClientProfileType(type))return null;
  const options=CLIENT_TYPE_OPTIONS.filter(t=>t!==type);
  const reset=()=>{setNext("");setReason("");setIdentity(emptyIdentity);setConfirmed(false);setOpen(true);};
@@ -35,7 +35,7 @@ export default function ChangeClientProfile({id,type,onChanged}:{id:string;type:
  <p className="text-xs text-muted-foreground">Los datos de identidad anteriores se archivan. Si ya existen documentos, historial o evidencia de otra entidad, se requiere revisión.</p></div>}
  <label className="text-sm font-medium">Motivo del cambio<Textarea className="mt-1" value={reason} maxLength={500} onChange={e=>{setReason(e.target.value);setConfirmed(false);}} placeholder="Ej. Error de captura del broker"/></label>
  <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>Confirmo que es una corrección de captura del cliente original y que los datos del nuevo perfil son correctos.</label>
- <p className="text-xs text-muted-foreground">Si ya existen operaciones, alternativas de matching, consentimientos o evaluaciones previas, se requiere revisión antes de cambiar el perfil.</p>
+ <p className="text-xs text-muted-foreground">Las evaluaciones preliminares de la misma persona se archivarán y deberán recalcularse tras revisar el perfil. Las solicitudes formales, créditos y autorizaciones impiden el cambio.</p>
  {confirmed&&!valid.success&&<p className="text-xs text-destructive" role="alert">{valid.error.issues[0]?.message}</p>}
  <DialogFooter><Button variant="outline" onClick={()=>setOpen(false)} disabled={mutation.isPending}>Cancelar</Button><Button disabled={!valid.success||mutation.isPending} onClick={()=>mutation.mutate()}>{mutation.isPending?"Guardando…":"Confirmar cambio"}</Button></DialogFooter>
  </DialogContent></Dialog></>;

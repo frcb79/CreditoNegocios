@@ -1,4 +1,5 @@
 import { pool } from "./db";
+import { prospectHash } from "./prospectAutoMatching";
 import { clientProfileChangeSchema, crossesLegalPerson } from "../shared/clientProfileChange";
 export class ClientProfileChangeError extends Error {
  constructor(public status:number, message:string){super(message);}
@@ -42,7 +43,7 @@ export async function changeClientProfile(id:string, actorId:string, raw:unknown
        WHERE s.client_id=$1 AND (s.status NOT IN ('pending_admin','draft') OR EXISTS(
           SELECT 1 FROM public.credit_submission_targets t WHERE t.request_id=s.id AND t.status<>'pending_admin'))) AS submitted,
     EXISTS(SELECT 1 FROM public.commercial_opportunities WHERE client_id=$1 AND (converted_credit_id IS NOT NULL OR status='disputed')) AS converted,
-     EXISTS(SELECT 1 FROM public.prospect_preapplications WHERE client_id=$1) AS preapplication,
+    EXISTS(SELECT 1 FROM public.credit_submission_requests WHERE client_id=$1) AS formal_request,
     EXISTS(SELECT 1 FROM public.credit_submission_requests s JOIN public.credit_submission_targets t ON t.request_id=s.id WHERE s.client_id=$1) AS existing_matching_targets,
     ($2::boolean AND (EXISTS(SELECT 1 FROM public.documents WHERE client_id=$1)
       OR EXISTS(SELECT 1 FROM public.client_credit_histories WHERE client_id=$1)
@@ -58,7 +59,14 @@ export async function changeClientProfile(id:string, actorId:string, raw:unknown
       consent=consent||found;
     }
   }
-  if(consent||Object.values(blockers).some(Boolean))throw new ClientProfileChangeError(409,"El cliente tiene una operación, autorización o evaluación previa que requiere revisión antes de cambiar el perfil. No se modificó ningún dato.");
+  // Same-person tax classification corrections may invalidate preliminary
+  // matching, but never reinterpret the identity of an existing submission.
+  const preliminaries=(await tx.query("SELECT * FROM public.prospect_preapplications WHERE client_id=$1 ORDER BY id FOR UPDATE",[id])).rows;
+  if(consent||Object.values(blockers).some(Boolean)||(changesEntity&&preliminaries.length>0))
+    throw new ClientProfileChangeError(409,"Existen solicitudes formales, créditos, autorizaciones o evidencia de otra identidad que requieren revisión. No se modificó ningún dato.");
+  // A previous evaluation remains immutable in the evaluation ledger and
+  // its complete captured state is also archived with the profile change.
+  const invalidated=preliminaries.map(row=>row.id);
   const identityColumns=["rfc","business_name","first_name","last_name","curp","legal_representative","nombre_comercial"] as const;
   if(changesEntity && fiscalIdentity?.rfc){
     // Serialize concurrent reclassifications using the same fiscal identifier.
@@ -66,9 +74,15 @@ export async function changeClientProfile(id:string, actorId:string, raw:unknown
     const duplicate=await tx.query("SELECT 1 FROM public.clients WHERE id<>$1 AND upper(regexp_replace(coalesce(rfc,''),'[[:space:]]','','g'))=$2 LIMIT 1",[id,fiscalIdentity.rfc]);
     if(duplicate.rowCount)throw new ClientProfileChangeError(409,"El RFC ya pertenece a otro expediente. Revisa la identidad antes de continuar.");
   }
-  const snapshot=Object.fromEntries([...PROFILE_RESET_COLUMNS,...(changesEntity?identityColumns:[])].map(k=>[k,c[k]??null]));
+  const snapshot={...Object.fromEntries([...PROFILE_RESET_COLUMNS,...(changesEntity?identityColumns:[])].map(k=>[k,c[k]??null])),preliminaryEvaluations:preliminaries};
   await tx.query(`INSERT INTO public.client_profile_changes(client_id,previous_type,new_type,reason,changed_by,previous_profile)
        VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[id,expectedType,newType,reason,actorId,JSON.stringify(snapshot)]);
+  for(const row of preliminaries){
+    const profile={type:newType,profileCorrectionRequired:true};
+    await tx.query(`UPDATE public.prospect_preapplications SET profile_snapshot=$2::jsonb,input_hash=$3,
+      status='awaiting_details',summary=NULL,details=NULL,catalog_hash=NULL,evaluated_at=NULL,updated_at=NOW() WHERE id=$1`,
+      [row.id,JSON.stringify(profile),prospectHash({profile,financing:row.financing_data,previousHash:row.input_hash})]);
+  }
   const sets=PROFILE_RESET_COLUMNS.map(k=>k+"=NULL").join(",");
   if(changesEntity&&fiscalIdentity){
     await tx.query(`UPDATE public.clients SET type=$2,updated_at=NOW(),${sets},rfc=$3,business_name=$4,first_name=$5,last_name=$6,curp=NULL,legal_representative=NULL,nombre_comercial=NULL WHERE id=$1`,[
@@ -77,8 +91,8 @@ export async function changeClientProfile(id:string, actorId:string, raw:unknown
     ]);
   }else await tx.query(`UPDATE public.clients SET type=$2,updated_at=NOW(),${sets} WHERE id=$1`,[id,newType]);
   await tx.query(`INSERT INTO public.commercial_audit_logs(entity_type,entity_id,client_id,broker_id,performed_by,action,previous_state,new_state,metadata)
-    VALUES('client',$1,$1,$2,$3,'client_profile_changed',$4,$5,$6::jsonb)`,[id,c.broker_id,actorId,expectedType,newType,JSON.stringify({reason,requiresProfileReview:true,fiscalIdentityCorrected:changesEntity})]);
+    VALUES('client',$1,$1,$2,$3,'client_profile_changed',$4,$5,$6::jsonb)`,[id,c.broker_id,actorId,expectedType,newType,JSON.stringify({reason,requiresProfileReview:true,fiscalIdentityCorrected:changesEntity,invalidatedPreapplications:invalidated})]);
   await tx.query("COMMIT");
-  return {id,type:newType,requiresProfileReview:true};
+  return {id,type:newType,requiresProfileReview:true,invalidatedPreapplications:invalidated.length};
  }catch(e){await tx.query("ROLLBACK").catch(()=>{});throw e;}finally{tx.release();}
 }
