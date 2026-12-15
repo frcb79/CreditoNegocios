@@ -48,7 +48,7 @@ export function registerProspectAutoMatchingRoutes(app: Express) {
     res.setHeader("Cache-Control","private, no-store");
     try{
       if(!await superAdmin(req))return res.status(403).json({message:"No autorizado"});
-      if(!leadParam.safeParse(req.params.id).success||!leadParam.safeParse(req.params.preId).success||req.body?.confirmed!==true)
+      if(!leadParam.safeParse(req.params.id).success||!leadParam.safeParse(req.params.preId).success||!z.object({confirmed:z.literal(true)}).strict().safeParse(req.body).success)
         return res.status(400).json({message:"Confirma la revisión del perfil corregido"});
       const p=(await pool.query("SELECT lead_id,owner_user_id FROM public.prospect_preapplications WHERE id=$1 AND client_id=$2",[req.params.preId,req.params.id])).rows[0];
       if(!p)return res.status(404).json({message:"Evaluación no encontrada"});

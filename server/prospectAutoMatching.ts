@@ -241,7 +241,7 @@ export async function prepareCorrectedProspect(leadId:string,ownerId:string,clie
   const profile=profileForPublicSubmission(Object.fromEntries(Object.entries(cols)
     .filter(([key,col])=>key in allowed && c[col.name]!=null)
     .map(([key,col])=>[key,c[col.name]])));
-  const hash=prospectHash({profile,financing:p.financing_data});
+  const hash=prospectHash({profile,financing:p.financing_data,correctionHash:p.input_hash});
   await tx.query(`UPDATE public.prospect_preapplications SET profile_snapshot=$2::jsonb,input_hash=$3,
     status='pending',summary=NULL,details=NULL,catalog_hash=NULL,evaluated_at=NULL,updated_at=NOW() WHERE id=$1`,
     [p.id,JSON.stringify(profile),hash]);
@@ -262,7 +262,7 @@ export async function evaluateProspectPreapplication(
     if (!row) return pending;
     if (row.status === "evaluated") {
       const result=await pool.query<{summary:PublicProspectAssessment}>(
-        "SELECT summary FROM public.prospect_preapplications WHERE id=$1", [row.id]);
+        "SELECT summary FROM public.prospect_preapplications WHERE id=$1 AND input_hash=$2 AND status='evaluated'", [row.id,row.input_hash]);
       return result.rows[0]?.summary || pending;
     }
     // A public preliminary comparison uses the captured profile snapshot,

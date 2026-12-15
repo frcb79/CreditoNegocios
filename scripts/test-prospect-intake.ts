@@ -20,7 +20,7 @@ import { spyOn } from "jest-mock";
 const mocks: any[] = [];
 function trackSpy(object: any, method: any): any { const mock = spyOn(object, method); mocks.push(mock); return mock; }
 describe("Prospect self-service: HTTP → PostgreSQL transaction → advisor inbox", () => {
-  let pg: PGlite, owner: any, other: any, tenant: any;
+  let pg: PGlite, owner: any, other: any, tenant: any, admin: any;
   const app = express();
   const notice = getPublishedLegalDocument("aviso")!;
   let failNotification = false;
@@ -61,11 +61,13 @@ describe("Prospect self-service: HTTP → PostgreSQL transaction → advisor inb
     await pg.exec(PROSPECT_INTAKE_SCHEMA_SQL);
     owner = await storage.createUser({email:"intake-owner@example.test",firstName:"Asesor",role:"broker",status:"active",isActive:true,password:"hash"} as any);
     other = await storage.createUser({email:"intake-other@example.test",firstName:"Otro",role:"broker",status:"active",isActive:true,password:"hash"} as any);
+    admin = await storage.createUser({email:"intake-admin@example.test",firstName:"Administración QA",role:"super_admin",status:"active",isActive:true,password:"hash"} as any);
     tenant = await storage.createTenant({type:"broker",name:"Intake QA",slug:"intake-qa",isActive:true} as any);
     const membership = await storage.createTenantMember({tenantId:tenant.id,userId:owner.id,role:"owner",isActive:true,canOriginate:true} as any);
     for (const user of [owner,other]) await pg.query("INSERT INTO users(id,first_name,role,status,is_active) VALUES ($1,$2,'broker','active',true)",[user.id,user.firstName]);
     await pg.query("INSERT INTO tenants VALUES ($1,true)",[tenant.id]);
     await pg.query("INSERT INTO tenant_members VALUES ($1,$2,$3,true)",[membership.id,owner.id,tenant.id]);
+    await pg.query("INSERT INTO users(id,first_name,role,status,is_active) VALUES ($1,$2,'super_admin','active',true)",[admin.id,admin.firstName]);
     const originalGetClient = storage.getClient.bind(storage);
     trackSpy(storage,"getClient").mockImplementation(async (id: string) => {
       const result = await pg.query("SELECT * FROM clients WHERE id=$1",[id]);
@@ -248,6 +250,22 @@ describe("Prospect self-service: HTTP → PostgreSQL transaction → advisor inb
     expect(allowed.status).toBe(200);
     expect(allowed.body.financing.amount).toBe(1000000);
     expect(allowed.headers["cache-control"]).toBe("private, no-store");
+    // The administrative reads are strictly read-only and super-admin only.
+    const adminPath="/api/admin/clients/"+item.client_id+"/preapplications";
+    expect((await request(app).get(adminPath).set("x-test-user-id",owner.id)).status).toBe(403);
+    expect((await request(app).get(adminPath).set("x-test-user-id",other.id)).status).toBe(403);
+    const adminRead=await request(app).get(adminPath).set("x-test-user-id",admin.id);
+    expect(adminRead.status).toBe(200);
+    expect(adminRead.headers["cache-control"]).toBe("private, no-store");
+    expect(adminRead.body[0].financing.amount).toBe(1000000);
+    const linksPath="/api/admin/commercial-resources/prospecting-links?ownerId="+owner.id;
+    expect((await request(app).get(linksPath).set("x-test-user-id",other.id)).status).toBe(403);
+    const adminLinks=await request(app).get(linksPath).set("x-test-user-id",admin.id);
+    expect(adminLinks.status).toBe(200);
+    expect(adminLinks.body.links.some((l:any)=>l.ownerId===owner.id&&l.path?.startsWith("/c/"))).toBe(true);
+    expect(adminLinks.body.individual.some((l:any)=>l.status==="used")).toBe(true);
+    expect(JSON.stringify(adminLinks.body)).not.toContain(token);
+    expect(JSON.stringify(adminLinks.body)).not.toMatch(/token_hash|tokenHash/);
     // The public token remains one-use.
     expect((await submit(token,profile("5512345025"))).status).toBe(404);
   });
