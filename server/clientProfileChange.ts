@@ -1,13 +1,5 @@
 import { pool } from "./db";
-import { z } from "zod";
-export const clientProfileChangeSchema=z.object({
- expectedType:z.enum(["persona_moral","fisica_empresarial","fisica","sin_sat"]),
- newType:z.enum(["persona_moral","fisica_empresarial","fisica","sin_sat"]),
- reason:z.string().trim().min(5).max(500)
-}).strict().refine(v=>v.expectedType!==v.newType,{message:"Selecciona un perfil diferente."});
-export function sameLegalPersonType(from:string,to:string){
- return from!=="persona_moral"&&to!=="persona_moral";
-}
+import { clientProfileChangeSchema, crossesLegalPerson } from "../shared/clientProfileChange";
 export class ClientProfileChangeError extends Error {
  constructor(public status:number, message:string){super(message);}
 }
@@ -31,9 +23,9 @@ export const PROFILE_RESET_COLUMNS=[
 ] as const;
 export async function changeClientProfile(id:string, actorId:string, raw:unknown) {
  const parsed=clientProfileChangeSchema.safeParse(raw);
- if(!parsed.success)throw new ClientProfileChangeError(400,"Perfil o motivo inválido.");
- const {expectedType,newType,reason}=parsed.data;
- if(!sameLegalPersonType(expectedType,newType))throw new ClientProfileChangeError(409,"Cambiar entre persona física y moral requiere revisión de identidad legal. No se puede convertir automáticamente a otra entidad.");
+ if(!parsed.success)throw new ClientProfileChangeError(400,parsed.error.issues[0]?.message||"Perfil o motivo inválido.");
+ const {expectedType,newType,reason,fiscalIdentity}=parsed.data;
+ const changesEntity=crossesLegalPerson(expectedType,newType);
  const tx=await pool.connect();
  try{
   await tx.query("BEGIN");
@@ -52,16 +44,32 @@ export async function changeClientProfile(id:string, actorId:string, raw:unknown
     EXISTS(SELECT 1 FROM public.commercial_opportunities WHERE client_id=$1 AND (converted_credit_id IS NOT NULL OR status='disputed')) AS converted,
     EXISTS(SELECT 1 FROM public.client_consent_challenges WHERE client_id=$1) OR
     EXISTS(SELECT 1 FROM public.client_consent_evidences WHERE client_id=$1) AS consent,
-    EXISTS(SELECT 1 FROM public.prospect_preapplications WHERE client_id=$1) AS preapplication
-   `,[id])).rows[0];
+    EXISTS(SELECT 1 FROM public.prospect_preapplications WHERE client_id=$1) AS preapplication,
+    EXISTS(SELECT 1 FROM public.credit_submission_requests s JOIN public.credit_submission_targets t ON t.request_id=s.id WHERE s.client_id=$1) AS existing_matching_targets,
+    ($2::boolean AND (EXISTS(SELECT 1 FROM public.documents WHERE client_id=$1)
+      OR EXISTS(SELECT 1 FROM public.client_credit_histories WHERE client_id=$1)
+      OR EXISTS(SELECT 1 FROM public.commercial_opportunities WHERE client_id=$1 AND (initial_evidence_doc_url IS NOT NULL OR initial_evidence_validated_at IS NOT NULL)))) AS legal_identity_evidence
+   `,[id,changesEntity])).rows[0];
   if(Object.values(blockers).some(Boolean))throw new ClientProfileChangeError(409,"El cliente tiene una operación, autorización o evaluación previa que requiere revisión antes de cambiar el perfil. No se modificó ningún dato.");
-  const snapshot=Object.fromEntries(PROFILE_RESET_COLUMNS.map(k=>[k,c[k]??null]));
+  const identityColumns=["rfc","business_name","first_name","last_name","curp","legal_representative","nombre_comercial"] as const;
+  if(changesEntity && fiscalIdentity?.rfc){
+    // Serialize concurrent reclassifications using the same fiscal identifier.
+    await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))",[fiscalIdentity.rfc]);
+    const duplicate=await tx.query("SELECT 1 FROM public.clients WHERE id<>$1 AND upper(regexp_replace(coalesce(rfc,''),'[[:space:]]','','g'))=$2 LIMIT 1",[id,fiscalIdentity.rfc]);
+    if(duplicate.rowCount)throw new ClientProfileChangeError(409,"El RFC ya pertenece a otro expediente. Revisa la identidad antes de continuar.");
+  }
+  const snapshot=Object.fromEntries([...PROFILE_RESET_COLUMNS,...(changesEntity?identityColumns:[])].map(k=>[k,c[k]??null]));
   await tx.query(`INSERT INTO public.client_profile_changes(client_id,previous_type,new_type,reason,changed_by,previous_profile)
        VALUES($1,$2,$3,$4,$5,$6::jsonb)`,[id,expectedType,newType,reason,actorId,JSON.stringify(snapshot)]);
   const sets=PROFILE_RESET_COLUMNS.map(k=>k+"=NULL").join(",");
-  await tx.query(`UPDATE public.clients SET type=$2,updated_at=NOW(),${sets} WHERE id=$1`,[id,newType]);
+  if(changesEntity&&fiscalIdentity){
+    await tx.query(`UPDATE public.clients SET type=$2,updated_at=NOW(),${sets},rfc=$3,business_name=$4,first_name=$5,last_name=$6,curp=NULL,legal_representative=NULL,nombre_comercial=NULL WHERE id=$1`,[
+      id,newType,fiscalIdentity.rfc||null,newType==="persona_moral"?fiscalIdentity.businessName:null,
+      newType==="persona_moral"?null:fiscalIdentity.firstName,newType==="persona_moral"?null:fiscalIdentity.lastName
+    ]);
+  }else await tx.query(`UPDATE public.clients SET type=$2,updated_at=NOW(),${sets} WHERE id=$1`,[id,newType]);
   await tx.query(`INSERT INTO public.commercial_audit_logs(entity_type,entity_id,client_id,broker_id,performed_by,action,previous_state,new_state,metadata)
-    VALUES('client',$1,$1,$2,$3,'client_profile_changed',$4,$5,$6::jsonb)`,[id,c.broker_id,actorId,expectedType,newType,JSON.stringify({reason,requiresProfileReview:true})]);
+    VALUES('client',$1,$1,$2,$3,'client_profile_changed',$4,$5,$6::jsonb)`,[id,c.broker_id,actorId,expectedType,newType,JSON.stringify({reason,requiresProfileReview:true,fiscalIdentityCorrected:changesEntity})]);
   await tx.query("COMMIT");
   return {id,type:newType,requiresProfileReview:true};
  }catch(e){await tx.query("ROLLBACK").catch(()=>{});throw e;}finally{tx.release();}

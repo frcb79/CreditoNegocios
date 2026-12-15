@@ -1,5 +1,5 @@
-import type { PaymentProof } from "./commissionPaymentProof";
 // @ts-nocheck
+import type { PaymentProof } from "./commissionPaymentProof";
 import { randomUUID, createHash } from "crypto";
 import { annualCourtesyExpiry } from "./invitationWelcomePromo";
 import { assertTargetReviewMutable, externalProposalReviewNote, type ExternalProposalReview } from "./targetReviewTransitions";
