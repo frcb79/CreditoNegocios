@@ -42,15 +42,23 @@ export async function changeClientProfile(id:string, actorId:string, raw:unknown
        WHERE s.client_id=$1 AND (s.status NOT IN ('pending_admin','draft') OR EXISTS(
           SELECT 1 FROM public.credit_submission_targets t WHERE t.request_id=s.id AND t.status<>'pending_admin'))) AS submitted,
     EXISTS(SELECT 1 FROM public.commercial_opportunities WHERE client_id=$1 AND (converted_credit_id IS NOT NULL OR status='disputed')) AS converted,
-    EXISTS(SELECT 1 FROM public.client_consent_challenges WHERE client_id=$1) OR
-    EXISTS(SELECT 1 FROM public.client_consent_evidences WHERE client_id=$1) AS consent,
-    EXISTS(SELECT 1 FROM public.prospect_preapplications WHERE client_id=$1) AS preapplication,
+     EXISTS(SELECT 1 FROM public.prospect_preapplications WHERE client_id=$1) AS preapplication,
     EXISTS(SELECT 1 FROM public.credit_submission_requests s JOIN public.credit_submission_targets t ON t.request_id=s.id WHERE s.client_id=$1) AS existing_matching_targets,
     ($2::boolean AND (EXISTS(SELECT 1 FROM public.documents WHERE client_id=$1)
       OR EXISTS(SELECT 1 FROM public.client_credit_histories WHERE client_id=$1)
       OR EXISTS(SELECT 1 FROM public.commercial_opportunities WHERE client_id=$1 AND (initial_evidence_doc_url IS NOT NULL OR initial_evidence_validated_at IS NOT NULL)))) AS legal_identity_evidence
    `,[id,changesEntity])).rows[0];
-  if(Object.values(blockers).some(Boolean))throw new ClientProfileChangeError(409,"El cliente tiene una operación, autorización o evaluación previa que requiere revisión antes de cambiar el perfil. No se modificó ningún dato.");
+  // Consent feature migrations are optional in older installations. Check each
+  // existing ledger independently; never suppress SQL or permission errors.
+  let consent=false;
+  for(const table of ["client_consent_challenges","client_consent_evidences"] as const){
+    const present=(await tx.query("SELECT to_regclass($1) IS NOT NULL AS present",["public."+table])).rows[0]?.present;
+    if(present){
+      const found=(await tx.query(`SELECT EXISTS(SELECT 1 FROM public.${table} WHERE client_id=$1) AS found`,[id])).rows[0]?.found;
+      consent=consent||found;
+    }
+  }
+  if(consent||Object.values(blockers).some(Boolean))throw new ClientProfileChangeError(409,"El cliente tiene una operación, autorización o evaluación previa que requiere revisión antes de cambiar el perfil. No se modificó ningún dato.");
   const identityColumns=["rfc","business_name","first_name","last_name","curp","legal_representative","nombre_comercial"] as const;
   if(changesEntity && fiscalIdentity?.rfc){
     // Serialize concurrent reclassifications using the same fiscal identifier.

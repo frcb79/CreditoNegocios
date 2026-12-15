@@ -277,6 +277,7 @@ jobs:
             tests/integration/postgres-network-rates-atomic.test.ts
             tests/integration/postgres-staging-schema-repair.test.ts
             tests/integration/postgres-historical-credit-intake.test.ts
+            tests/integration/postgres-client-profile-change.test.ts
           )
           selected=()
           for i in "${!tests[@]}"; do
