@@ -59,6 +59,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import MatchingComparisonTable from "@/components/MatchingAnalysis/MatchingComparisonTable";
 import { targetStatusConfig, getSubmissionStatusSummary } from "@/lib/statusConfig";
+import { summarizeApprovalTargets } from "@/lib/approvalCounts";
 
 interface CreditSubmissionRequest {
   id: string;
@@ -713,12 +714,13 @@ export default function PendingRequests() {
     return matchesSearch && matchesClientType && matchesStatus && matchesInstitution;
   });
 
-  // Calculate counts from all targets
-  const pendingCount = allTargets?.filter(t => t.status === 'pending_admin').length || 0;
-  const approvedCount = allTargets?.filter(t => t.status === 'approved').length || 0;
-  const sentCount = allTargets?.filter(t => t.status === 'contact_initiated' || t.status === 'sent').length || 0;
-  const returnedCount = allTargets?.filter(t => t.status === 'returned_to_broker').length || 0;
-  const winnerCount = allTargets?.filter(t => t.status === 'selected_winner' || t.isWinner).length || 0;
+  // Count distinct applications, not financial alternatives.
+  const approvalCounts = summarizeApprovalTargets(allTargets || []);
+  const pendingCount = approvalCounts.pendingRequests;
+  const approvedCount = approvalCounts.approvedRequests;
+  const sentCount = approvalCounts.sentRequests;
+  const returnedCount = approvalCounts.returnedRequests;
+  const winnerCount = approvalCounts.winnerRequests;
 
   // Helper to get predominant status for a submission
   const getPredominantStatus = (targets: CreditSubmissionTarget[]) => {
@@ -776,8 +778,9 @@ export default function PendingRequests() {
                   <span className="text-2xl font-bold tracking-tight text-foreground tabular-nums" data-testid="text-pending-count">
                     {pendingCount}
                   </span>
-                  <span className="text-xs text-muted-foreground font-medium">pendientes</span>
+                  <span className="text-xs text-muted-foreground font-medium">solicitudes</span>
                 </div>
+                <p className="text-xs text-muted-foreground mt-1">{approvalCounts.pendingTargets} alternativas por revisar</p>
               </div>
 
               {/* 2. En Gestión y Visto Bueno */}
@@ -819,6 +822,7 @@ export default function PendingRequests() {
                   </span>
                   <span className="text-xs text-amber-800 font-semibold">por dispersar</span>
                 </div>
+                <p className="text-xs text-muted-foreground mt-1">{approvalCounts.winnerTargets} alternativas ganadoras pendientes</p>
               </div>
 
               {/* 4. Devueltas y Total Solicitudes */}
