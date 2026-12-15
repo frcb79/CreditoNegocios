@@ -1,3 +1,4 @@
+import { filterDirectory, defaultDirectoryFilters, directoryRoleLabels } from "@/lib/globalDirectory";
 import SuperAdminBrokerDossierDialog from "@/components/Users/SuperAdminBrokerDossierDialog";
 import { useState, useEffect, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -327,6 +328,7 @@ export default function UserManagement() {
   const [dossierUser, setDossierUser] = useState<User | null>(null);
   const [legalEvidenceUser, setLegalEvidenceUser] = useState<User | null>(null);
   const [legalStatusFilter, setLegalStatusFilter] = useState("all");
+  const [globalFilters, setGlobalFilters] = useState(defaultDirectoryFilters);
 
   const isSuperAdmin = currentUser?.role === 'super_admin';
   const isPlatformAdmin = currentUser?.role === 'admin' || isSuperAdmin;
@@ -672,11 +674,16 @@ export default function UserManagement() {
     },
   });
   const legalStatusByUser = useMemo(() => new Map((legalOverview?.users || []).map(x => [x.userId, x])), [legalOverview]);
-  const displayedGlobalUsers = useMemo(() => (legacyUsers || []).filter(u => {
+  const globalActivity = useQuery<{brokerId?: string; originMasterBrokerId?: string}[]>({
+    queryKey: ["/api/credit-submissions"],
+    enabled: isSuperAdmin && activeTab === "global" && globalFilters.activity !== "all",
+  });
+  const activityIds = useMemo(() => globalActivity.data ? new Set(globalActivity.data.flatMap(s => [s.brokerId, s.originMasterBrokerId].filter((id): id is string => Boolean(id)))) : undefined, [globalActivity.data]);
+  const displayedGlobalUsers = useMemo(() => filterDirectory(legacyUsers || [], globalFilters, activityIds).filter(u => {
     if (!isSuperAdmin || legalStatusFilter === "all") return true;
     if (u.role !== "broker" && u.role !== "master_broker") return false;
     return legalStatusByUser.get(u.id)?.status === legalStatusFilter;
-  }), [legacyUsers, isSuperAdmin, legalStatusFilter, legalStatusByUser]);
+  }), [legacyUsers, globalFilters, activityIds, isSuperAdmin, legalStatusFilter, legalStatusByUser]);
 
   // Forms
   const createMemberForm = useForm<MemberCreateFormData>({
@@ -1846,6 +1853,26 @@ export default function UserManagement() {
               </div>
               <Badge variant="secondary" className="text-xs">{displayedGlobalUsers.length} de {legacyUsers?.length || 0}</Badge>
             </CardHeader>
+            <div className="p-4 border-b space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[180px]"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground"/><Input className="pl-9" aria-label="Buscar usuarios" placeholder="Nombre, correo, empresa o Master..." value={globalFilters.search} onChange={e=>setGlobalFilters(f=>({...f,search:e.target.value}))}/></div>
+                <Button variant="outline" size="sm" onClick={()=>{setGlobalFilters(defaultDirectoryFilters);setLegalStatusFilter("all");}}>Limpiar filtros</Button>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+                <label className="flex flex-col gap-1 text-xs font-medium">Rol<select className="rounded-md border bg-background h-9 px-2" value={globalFilters.role} onChange={e=>setGlobalFilters(f=>({...f,role:e.target.value}))}><option value="all">Todos</option><option value="super_admin">Super Admin</option><option value="admin">Administrador</option><option value="master_broker">Master Broker</option><option value="broker">Broker</option></select></label>
+<label className="flex flex-col gap-1 text-xs font-medium">Registro<select className="rounded-md border bg-background h-9 px-2" value={globalFilters.registration} onChange={e=>setGlobalFilters(f=>({...f,registration:e.target.value}))}><option value="all">Todos</option><option value="registered">Registrado</option><option value="pending">Invitado sin registro</option><option value="awaiting_first_access">Pendiente de primer acceso</option></select></label>
+<label className="flex flex-col gap-1 text-xs font-medium">Estado de cuenta<select className="rounded-md border bg-background h-9 px-2" value={globalFilters.status} onChange={e=>setGlobalFilters(f=>({...f,status:e.target.value}))}><option value="all">Todos</option><option value="active">Activo</option><option value="inactive">Inactivo</option><option value="suspended">Suspendido</option></select></label>
+<label className="flex flex-col gap-1 text-xs font-medium">Afiliación<select className="rounded-md border bg-background h-9 px-2" value={globalFilters.network} onChange={e=>setGlobalFilters(f=>({...f,network:e.target.value}))}><option value="all">Todas</option><option value="direct">Broker directo</option><option value="affiliated">Afiliado</option></select></label>
+<label className="flex flex-col gap-1 text-xs font-medium">Acceso comercial<select className="rounded-md border bg-background h-9 px-2" value={globalFilters.access} onChange={e=>setGlobalFilters(f=>({...f,access:e.target.value}))}><option value="all">Todos</option><option value="free">Gratuito</option><option value="promotional">Promocional</option><option value="trial">Prueba</option><option value="active">Activo</option><option value="complimentary">Cortesía</option><option value="expired">Vencido</option><option value="suspended">Suspendido</option></select></label>
+<label className="flex flex-col gap-1 text-xs font-medium">Vencimiento<select className="rounded-md border bg-background h-9 px-2" value={globalFilters.expiry} onChange={e=>setGlobalFilters(f=>({...f,expiry:e.target.value}))}><option value="all">Todos</option><option value="soon">Próximos 30 días</option><option value="expired">Vencidos</option><option value="none">Sin vencimiento</option></select></label>
+<label className="flex flex-col gap-1 text-xs font-medium">Último acceso<select className="rounded-md border bg-background h-9 px-2" value={globalFilters.lastAccess} onChange={e=>setGlobalFilters(f=>({...f,lastAccess:e.target.value}))}><option value="all">Todos</option><option value="never">Sin acceso registrado</option><option value="old">Hace más de 30 días</option></select></label>
+<label className="flex flex-col gap-1 text-xs font-medium">Ordenar<select className="rounded-md border bg-background h-9 px-2" value={globalFilters.sort} onChange={e=>setGlobalFilters(f=>({...f,sort:e.target.value}))}><option value="name">Nombre</option><option value="recent">Alta reciente</option><option value="access">Último acceso</option></select></label>
+                <label className="flex flex-col gap-1 text-xs font-medium">Master Broker<select className="rounded-md border bg-background h-9 px-2" value={globalFilters.master} onChange={e=>setGlobalFilters(f=>({...f,master:e.target.value}))}><option value="all">Todos</option>{legacyUsers?.filter(u=>u.role==="master_broker").map(u=><option key={u.id} value={u.id}>{u.firstName} {u.lastName}</option>)}</select></label>
+                {isSuperAdmin && <label className="flex flex-col gap-1 text-xs font-medium">Actividad comercial<select className="rounded-md border bg-background h-9 px-2" value={globalFilters.activity} onChange={e=>setGlobalFilters(f=>({...f,activity:e.target.value}))}><option value="all">Todas</option><option value="yes">Con solicitudes</option><option value="no">Sin solicitudes</option></select></label>}
+              </div>
+              {globalFilters.activity!=="all" && globalActivity.isLoading && <p role="status" className="text-xs">Consultando actividad...</p>}
+              {globalFilters.activity!=="all" && globalActivity.isError && <p role="alert" className="text-xs text-destructive">No se pudo verificar la actividad. <Button variant="ghost" size="sm" onClick={()=>globalActivity.refetch()}>Reintentar</Button></p>}
+            </div>
             {isSuperAdmin && (
               <div className="px-6 py-3 border-b flex flex-wrap items-center gap-3 text-xs">
                 <label htmlFor="legal-status-filter" className="font-medium">Filtrar por convenio</label>
@@ -1878,6 +1905,7 @@ export default function UserManagement() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
+                    {displayedGlobalUsers.length===0 && !isLoadingLegacyUsers && <tr><td colSpan={isSuperAdmin?9:8} className="p-6 text-center text-muted-foreground">No hay usuarios que coincidan con los filtros.</td></tr>}
                     {displayedGlobalUsers.map((u) => (
                       <tr key={u.id} className="hover:bg-muted/30">
                         <td className="py-3 px-6 font-medium">
@@ -1887,7 +1915,7 @@ export default function UserManagement() {
                           {u.email}
                         </td>
                         <td className="py-3 px-4">
-                          <Badge variant="outline" className="text-xs">{u.role}</Badge>
+                          <Badge variant="outline" className="text-xs">{directoryRoleLabels[u.role || ""] || "Usuario"}</Badge>
                         </td>
                         <td className="py-3 px-4 text-xs text-muted-foreground">
                           {u.customRoleTitle || "-"}
@@ -1927,8 +1955,9 @@ export default function UserManagement() {
                             isLoadingLegalOverview ? <span className="text-xs text-muted-foreground">Consultando...</span> :
                             legalOverviewError ? <span className="text-xs text-destructive">No verificado</span> :
                             legalStatusByUser.has(u.id) ?
-                              <Badge variant={legalStatusByUser.get(u.id)?.status === "formalized" ? "default" : "outline"}
-                                className="text-xs" data-testid={`badge-legal-status-${u.id}`}>
+                              <Badge variant="outline"
+                                className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 leading-none text-xs ${legalStatusByUser.get(u.id)?.status==="formalized"?"border-blue-200 bg-blue-50 text-[#05478a]":""}`} data-testid={`badge-legal-status-${u.id}`}>
+                                {legalStatusByUser.get(u.id)?.status==="formalized" && <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true"/>}
                                 {formalizationStatusLabel(legalStatusByUser.get(u.id)!.status)}
                               </Badge> :
                               <span className="text-xs text-muted-foreground">Sin registro</span>

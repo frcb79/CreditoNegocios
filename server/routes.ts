@@ -1,3 +1,4 @@
+import { changeClientProfile, ClientProfileChangeError } from "./clientProfileChange";
 import { registerCommissionProofRoutes, requirePaymentProofSuperAdmin, parseCommissionProof } from "./commissionPaymentProofRoutes";
 import { validatePaymentProof } from "./commissionPaymentProof";
 import { registerCommercialMailDraftRoutes } from "./commercialMailDraftRoutes";
@@ -4606,6 +4607,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post('/api/clients/:id/change-profile', isAuthenticated, requireModuleAndAction('clientes', 'edit'), async (req: any, res) => {
+    try {
+      const actorId=req.user?.claims?.sub||req.user?.id;
+      const actor=await storage.getUser(actorId);
+      if(actor?.role!=="super_admin")return res.status(403).json({message:"Solo Super Admin."});
+      return res.json(await changeClientProfile(req.params.id,actorId,req.body));
+    }catch(e){
+      if(e instanceof ClientProfileChangeError)return res.status(e.status).json({message:e.message});
+      return res.status(503).json({message:"No fue posible cambiar el perfil. No se confirmó ningún cambio."});
+    }
+  });
+
   app.put('/api/clients/:id', isAuthenticated, requireModuleAndAction('clientes', 'edit'), async (req: any, res) => {
     try {
       const { id } = req.params;
@@ -4639,8 +4652,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           message: "La identidad y atribución del cliente no se cambia mediante edición general.",
         });
       }
+      if(Object.prototype.hasOwnProperty.call(req.body||{},"type") && req.body.type!==(authResult.client as any).type)
+        return res.status(409).json({code:"CLIENT_PROFILE_CHANGE_REQUIRED",message:"Usa el procedimiento autorizado de cambio de perfil."});
       const clientData = updatedInsertClientSchema.partial().parse(req.body);
-      for (const key of clientIdentityFields) delete (clientData as any)[key];
+      for (const key of [...clientIdentityFields,"type"]) delete (clientData as any)[key];
       const client = await storage.updateClient(id, clientData);
       
       if (!client) {

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   Dialog,
@@ -36,6 +36,7 @@ const inviteBrokerSchema = z.object({
   promoCode: z.string().optional(),
   promoMode: z.enum(["none", "annual_courtesy"]).default("none"),
   role: z.enum(["broker", "master_broker"]).default("broker"),
+  masterBrokerId: z.string().optional(),
 });
 
 type InviteBrokerFormData = z.infer<typeof inviteBrokerSchema>;
@@ -62,12 +63,18 @@ export default function InviteBrokerModal({ isOpen, onClose }: InviteBrokerModal
       promoCode: "",
       promoMode: "none",
       role: "broker",
+      masterBrokerId: "",
     },
   });
 
+  const masters = useQuery<{masterBrokers?: {id:string; firstName?:string; lastName?:string; email?:string; isActive?:boolean; status?:string}[]}>({
+    queryKey: ["/api/broker-network"], enabled: isSuperAdmin && isOpen,
+  });
+  const eligibleMasters = (masters.data?.masterBrokers || []).filter(m=>m.isActive!==false && m.status!=="inactive" && m.status!=="suspended");
   const inviteBrokerMutation = useMutation({
     mutationFn: async (data: InviteBrokerFormData) => {
-      const response = await apiRequest("POST", "/api/broker-invitations", data);
+      const {masterBrokerId,...rest}=data;
+      const response = await apiRequest("POST", "/api/broker-invitations", {...rest,...(isSuperAdmin&&data.role==="broker"&&masterBrokerId?{masterBrokerId}:{})});
       return await response.json();
     },
     onSuccess: (data: { invitationSent?: boolean; message?: string; broker?: { role?: string } }) => {
@@ -119,7 +126,7 @@ export default function InviteBrokerModal({ isOpen, onClose }: InviteBrokerModal
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Rol del invitado</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                    <Select onValueChange={v=>{field.onChange(v);form.setValue("masterBrokerId","");}} value={field.value}>
                       <FormControl><SelectTrigger><SelectValue placeholder="Seleccionar rol" /></SelectTrigger></FormControl>
                       <SelectContent>
                         <SelectItem value="broker">Broker</SelectItem>
@@ -131,6 +138,11 @@ export default function InviteBrokerModal({ isOpen, onClose }: InviteBrokerModal
                 )}
               />
             )}
+            {isSuperAdmin && form.watch("role")==="broker" && <FormField control={form.control} name="masterBrokerId" render={({field})=><FormItem>
+              <FormLabel>Afiliación comercial</FormLabel><Select value={field.value||"direct"} onValueChange={v=>field.onChange(v==="direct"?"":v)}><FormControl><SelectTrigger><SelectValue/></SelectTrigger></FormControl><SelectContent><SelectItem value="direct">Sin Master · Broker directo</SelectItem>{eligibleMasters.map(m=><SelectItem key={m.id} value={m.id}>{m.firstName} {m.lastName} · {m.email}</SelectItem>)}</SelectContent></Select>
+              <p className="text-xs text-muted-foreground">{masters.isLoading?"Consultando Masters...":masters.isError?"No fue posible consultar Masters; reintenta antes de afiliar.":field.value?"El asesor quedará afiliado desde su registro.":"El asesor pertenecerá directamente a Crédito Negocios."}</p>
+              {masters.isError&&<Button type="button" variant="outline" size="sm" onClick={()=>masters.refetch()}>Reintentar</Button>}<FormMessage/>
+            </FormItem>}/>}
             <FormField
               control={form.control}
               name="email"
