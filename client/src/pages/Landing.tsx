@@ -279,7 +279,7 @@ export default function Landing() {
             </p>
           </div>
 
-          <Card className="shadow-xl shadow-slate-900/5 border border-slate-200/80 bg-white rounded-2xl">
+          <Card data-testid="auth-card" className="!items-stretch !p-0 shadow-xl shadow-slate-900/5 border border-slate-200/80 bg-white rounded-2xl">
             <CardHeader className="space-y-1 pb-4 text-center">
               <CardTitle className="text-xl font-bold text-slate-900">
                 {resetEmailSent ? "Revisa tu email" : "Recuperar contraseña"}
@@ -404,7 +404,7 @@ export default function Landing() {
           </p>
         </div>
 
-        <Card className="shadow-xl shadow-slate-900/5 border border-slate-200/80 bg-white rounded-2xl">
+        <Card data-testid="auth-card" className="!items-stretch !p-0 shadow-xl shadow-slate-900/5 border border-slate-200/80 bg-white rounded-2xl">
           <CardHeader className="space-y-1 pb-4 text-center">
             <CardTitle className="text-xl font-bold text-slate-900">Accede a tu cuenta</CardTitle>
             <CardDescription className="text-slate-600">
