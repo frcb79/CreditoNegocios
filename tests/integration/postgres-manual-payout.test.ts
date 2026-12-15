@@ -1,3 +1,5 @@
+import { COMMISSION_PROOF_SCHEMA_SQL } from "../../server/commissionPaymentProofSchema";
+import { validatePaymentProof } from "../../server/commissionPaymentProof";
 import pg from "pg";
 import { db } from "../../server/db";
 import { commissions, commissionAuditLogs } from "../../shared/schema";
@@ -17,6 +19,7 @@ describePg("Manual payout: PostgreSQL ACID and concurrency", () => {
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: testUrl });
     // Only CI's TEST_DATABASE_URL can reach this destructive fixture.
+    await pool.query("DROP TABLE IF EXISTS commission_payment_proofs CASCADE");
     await pool.query("DROP TABLE IF EXISTS commission_audit_logs CASCADE");
     await pool.query("DROP TABLE IF EXISTS commissions CASCADE");
     await pool.query(`CREATE TABLE commissions (
@@ -38,6 +41,7 @@ describePg("Manual payout: PostgreSQL ACID and concurrency", () => {
       new_status varchar, details jsonb DEFAULT '{}',
       created_at timestamp DEFAULT now()
     )`);
+    await pool.query(COMMISSION_PROOF_SCHEMA_SQL);
   });
   afterAll(async () => { await pool?.end(); });
 
@@ -53,6 +57,7 @@ describePg("Manual payout: PostgreSQL ACID and concurrency", () => {
   function input(expected: Awaited<ReturnType<typeof seed>>, reference: string): Payload {
     return {
       commissionId: expected.id, expected,
+      proof:validatePaymentProof({originalname:"test.pdf",mimetype:"application/pdf",buffer:Buffer.from("%PDF-test")}, "2026-01-01",new Date("2026-12-15T18:00:00Z")),
       updates: {
         status: "paid", trackingKey: reference,
         paidBy: "super-admin-test", paidAt: new Date(),
@@ -74,6 +79,7 @@ describePg("Manual payout: PostgreSQL ACID and concurrency", () => {
     expect(outcomes.map(x => x.alreadyPaid).sort()).toEqual([false, true]);
     const logs = await db.select().from(commissionAuditLogs).where(eq(commissionAuditLogs.commissionId, original.id));
     expect(logs).toHaveLength(1);
+    expect((await pool.query("SELECT commission_id FROM public.commission_payment_proofs WHERE commission_id=$1",[original.id])).rowCount).toBe(1);
   });
 
   it("if audit fails, the paid status and bank reference roll back", async () => {
@@ -104,6 +110,7 @@ describePg("Manual payout: PostgreSQL ACID and concurrency", () => {
       const [stored] = await db.select().from(commissions).where(eq(commissions.id, original.id));
       expect(stored.status).toBe("approved");
       expect(stored.trackingKey).toBeNull();
+      expect((await pool.query("SELECT commission_id FROM public.commission_payment_proofs WHERE commission_id=$1",[original.id])).rowCount).toBe(0);
     } finally {
       await pool.query("DROP TRIGGER pg_fail_manual_audit_trigger ON commission_audit_logs");
       await pool.query("DROP FUNCTION pg_fail_manual_audit()");

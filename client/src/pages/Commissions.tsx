@@ -1,3 +1,4 @@
+import { CommissionProofPanel, mexicoToday, sendProofForm } from "@/components/Commissions/CommissionProofPanel";
 import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -125,6 +126,8 @@ export default function Commissions() {
   const [manualPaidCommission, setManualPaidCommission] = useState<any | null>(null);
   const [manualPaidNotes, setManualPaidNotes] = useState("");
   const [manualPaidReference, setManualPaidReference] = useState("");
+  const [manualPaidProof, setManualPaidProof] = useState<File|null>(null);
+  const [manualPaidDate, setManualPaidDate] = useState(mexicoToday);
   const [viewingAuditLogsCommission, setViewingAuditLogsCommission] = useState<any | null>(null);
 
   const safeFloat = (val: any, fallback = 0): number => {
@@ -188,9 +191,9 @@ export default function Commissions() {
   });
 
   const markPaidMutation = useMutation({
-    mutationFn: async ({ id, notes, reference }: { id: string; notes: string; reference?: string }) => {
-      const response = await apiRequest("POST", `/api/commissions/${id}/mark-paid`, { notes, reference });
-      return response.json();
+    mutationFn: async ({ id, notes, reference, proof, effectiveDate }: { id: string; notes: string; reference: string; proof:File; effectiveDate:string }) => {
+      const form=new FormData();form.append("notes",notes);form.append("reference",reference);form.append("proof",proof);form.append("effectiveDate",effectiveDate);
+      return sendProofForm(`/api/commissions/${encodeURIComponent(id)}/mark-paid`,form);
     },
     onSuccess: () => {
       invalidateAllCreditQueries(queryClient);
@@ -201,7 +204,7 @@ export default function Commissions() {
       setSelectedCommission(null);
       setManualPaidCommission(null);
       setManualPaidNotes("");
-      setManualPaidReference("");
+      setManualPaidReference(""); setManualPaidProof(null); setManualPaidDate(mexicoToday());
     },
     onError: (error: Error) => {
       toast({
@@ -1418,7 +1421,7 @@ export default function Commissions() {
                                       onClick={() => {
                                         setManualPaidCommission(commission);
                                         setManualPaidNotes("");
-                                        setManualPaidReference("");
+                                        setManualPaidReference(""); setManualPaidProof(null); setManualPaidDate(mexicoToday());
                                       }}
                                       title="Registrar pago manual comprobado"
                                     >
@@ -1490,7 +1493,7 @@ export default function Commissions() {
                                             onClick={() => {
                                               setManualPaidCommission(commission);
                                               setManualPaidNotes("");
-                                              setManualPaidReference("");
+                                              setManualPaidReference(""); setManualPaidProof(null); setManualPaidDate(mexicoToday());
                                             }}
                                             className="cursor-pointer gap-2 text-emerald-700 focus:text-emerald-800"
                                           >
@@ -1916,6 +1919,7 @@ export default function Commissions() {
                 </div>
 
                 <DialogFooter className="flex justify-between items-center pt-3 border-t sm:justify-between">
+                  {isSuperAdmin && viewingCommission.status==="paid" && <CommissionProofPanel key={viewingCommission.id} id={viewingCommission.id} allowHistorical={viewingCommission.paymentMethod==="manual"}/>}
                   {viewingCommission.status === 'pending' && canProcessPayments ? (
                     <Button 
                       size="sm"
@@ -1925,7 +1929,7 @@ export default function Commissions() {
                         setViewingCommission(null);
                         setManualPaidCommission(comm);
                         setManualPaidNotes("");
-                        setManualPaidReference("");
+                        setManualPaidReference(""); setManualPaidProof(null); setManualPaidDate(mexicoToday());
                       }}
                     >
                       <Check className="w-4 h-4 mr-1.5" />
@@ -2139,6 +2143,13 @@ export default function Commissions() {
                   className="text-xs font-mono"
                 />
               </div>
+              <label className="block text-xs font-semibold">Fecha efectiva del pago
+                <Input type="date" value={manualPaidDate} max={mexicoToday()} onChange={e=>setManualPaidDate(e.target.value)}/>
+              </label>
+              <label className="block text-xs font-semibold">Comprobante de pago (obligatorio)
+                <Input type="file" accept="application/pdf,image/jpeg,image/png" onChange={e=>setManualPaidProof(e.target.files?.[0]||null)}/>
+                <span className="font-normal text-muted-foreground">PDF, JPG o PNG · Máximo 10 MB</span>
+              </label>
               <DialogFooter className="gap-2 pt-3 border-t">
                 <Button variant="outline" size="sm" onClick={() => setManualPaidCommission(null)} disabled={markPaidMutation.isPending}>
                   Cancelar
@@ -2146,13 +2157,13 @@ export default function Commissions() {
                 <Button
                   size="sm"
                   className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
-                  disabled={!manualPaidNotes.trim() || !manualPaidReference.trim() || markPaidMutation.isPending}
+                  disabled={!manualPaidNotes.trim() || !manualPaidReference.trim() || !manualPaidProof || manualPaidProof.size>10*1024*1024 || !manualPaidDate || markPaidMutation.isPending}
                   onClick={() => {
-                    if (manualPaidCommission) {
+                    if (manualPaidCommission && manualPaidProof) {
                       markPaidMutation.mutate({
                         id: manualPaidCommission.id,
                         notes: manualPaidNotes.trim(),
-                        reference: manualPaidReference.trim(),
+                        reference: manualPaidReference.trim(), proof:manualPaidProof,effectiveDate:manualPaidDate,
                       });
                     }
                   }}

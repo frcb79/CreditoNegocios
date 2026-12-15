@@ -1,3 +1,5 @@
+import { registerCommissionProofRoutes, requirePaymentProofSuperAdmin, parseCommissionProof } from "./commissionPaymentProofRoutes";
+import { validatePaymentProof } from "./commissionPaymentProof";
 import { registerCommercialMailDraftRoutes } from "./commercialMailDraftRoutes";
 import { checkProspectIntakeSchemaReadiness } from "./prospectIntakeSchema";
 import { registerProspectCompletionRoutes } from "./prospectCompletionRoutes";
@@ -1359,6 +1361,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerProspectCompletionRoutes(app, broadcastToUser);
   registerProspectAutoMatchingRoutes(app);
   registerBrokerDossierRoutes(app);
+  registerCommissionProofRoutes(app);
 
   // Auth routes
   app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
@@ -7457,10 +7460,10 @@ function maskCLABE(clabe?: string | null): string | null {
   });
 
   // Mark commission as paid manually (Super Admin only)
-  app.post('/api/commissions/:id/mark-paid', isAuthenticated, requireModuleAndAction('comisiones', 'approve_disperse'), async (req: any, res) => {
+  app.post('/api/commissions/:id/mark-paid', isAuthenticated, requireModuleAndAction('comisiones', 'approve_disperse'), requirePaymentProofSuperAdmin, parseCommissionProof, async (req: any, res) => {
     try {
       const { id } = req.params;
-      const { notes, reference } = req.body;
+      const { notes, reference } = req.body || {};
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
 
@@ -7487,6 +7490,9 @@ function maskCLABE(clabe?: string | null): string | null {
         return res.json({ message: "La comisión ya estaba marcada como pagada", commission, alreadyPaid: true });
       }
 
+      let paymentProof;
+      try { paymentProof = validatePaymentProof(req.file, req.body?.effectiveDate); }
+      catch(e) { return res.status(400).json({message:(e as Error).message}); }
       const hasValidApproval = (
         commission.status === 'approved' &&
         Boolean(commission.approvedBy) &&
@@ -7687,19 +7693,12 @@ function maskCLABE(clabe?: string | null): string | null {
         },
       };
 
-      // Cast to the common contract: MemStorage deliberately lacks this optional PG method.
+      // Payment state, audit and evidence must commit in the same PostgreSQL transaction.
       const payoutStorage: IStorage = storage;
-      const settled = payoutStorage.recordManualCommissionPayment
-        ? await payoutStorage.recordManualCommissionPayment({
-            commissionId: id, expected: commission,
-            updates: manualPaymentUpdates, audit: manualPaymentAudit,
-          })
-        : { commission: (await storage.updateCommission(id, manualPaymentUpdates))!, alreadyPaid: false };
-
-      // MemStorage remains a test implementation; live DbStorage settles audit in the transaction.
-      if (!payoutStorage.recordManualCommissionPayment) {
-        await storage.createCommissionAuditLog(manualPaymentAudit);
-      }
+      if (!payoutStorage.recordManualCommissionPayment) return res.status(503).json({message:"Almacenamiento transaccional de pagos no disponible."});
+      const settled = await payoutStorage.recordManualCommissionPayment({
+        commissionId: id, expected: commission, updates: manualPaymentUpdates, audit: manualPaymentAudit, proof: paymentProof,
+      });
       if (settled.alreadyPaid) {
         return res.json({ message: "La comisión ya estaba marcada como pagada", commission: settled.commission, alreadyPaid: true });
       }
