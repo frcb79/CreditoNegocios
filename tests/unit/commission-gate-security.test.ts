@@ -1,3 +1,4 @@
+import {installManualPaymentTestDouble} from "../fixtures/manual-payment-test-double";
 import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import express from "express";
@@ -13,9 +14,11 @@ describe("P0 - Temporal Commission Gate & Login Security Hardening", () => {
   let app: express.Express;
   let server: Server;
   let currentAuthUser: any = null;
+  let restorePaymentDouble: (()=>void)|undefined;
 
   beforeAll(async () => {
     process.env.NODE_ENV = "test";
+    restorePaymentDouble=installManualPaymentTestDouble(storage);
     app = express();
     app.use(express.json());
 
@@ -40,6 +43,7 @@ describe("P0 - Temporal Commission Gate & Login Security Hardening", () => {
   });
 
   afterAll(async () => {
+    restorePaymentDouble?.();
     cron.getTasks().forEach((task: any) => task.stop());
     if (server && (server as any).listening) {
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -358,7 +362,7 @@ describe("P0 - Temporal Commission Gate & Login Security Hardening", () => {
       currentAuthUser = superAdmin;
       const res = await request(app)
         .post(`/api/commissions/${commissionApproved.id}/mark-paid`)
-        .send({ notes: "Cheque certificado liquidado en sucursal", reference: "CHQ-98765" });
+        .field("notes","Cheque certificado liquidado en sucursal").field("reference","CHQ-98765").field("effectiveDate","2026-01-01").attach("proof",Buffer.from("%PDF-test"),{filename:"test.pdf",contentType:"application/pdf"});
 
       expect(res.status).toBe(200);
       expect(res.body.commission.status).toBe("paid");

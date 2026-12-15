@@ -7490,9 +7490,6 @@ function maskCLABE(clabe?: string | null): string | null {
         return res.json({ message: "La comisión ya estaba marcada como pagada", commission, alreadyPaid: true });
       }
 
-      let paymentProof;
-      try { paymentProof = validatePaymentProof(req.file, req.body?.effectiveDate); }
-      catch(e) { return res.status(400).json({message:(e as Error).message}); }
       const hasValidApproval = (
         commission.status === 'approved' &&
         Boolean(commission.approvedBy) &&
@@ -7632,6 +7629,9 @@ function maskCLABE(clabe?: string | null): string | null {
         });
       }
 
+      let paymentProof;
+      try { paymentProof = validatePaymentProof(req.file, req.body?.effectiveDate); }
+      catch(e) { return res.status(400).json({message:(e as Error).message}); }
       // REGLA 1 (COM-03/06, PAG-08/13/14): Crédito Negocios paga exclusivamente al Master por operaciones de su red.
       // El pago comprende la participación del Master y la de sus Brokers. El Master paga posteriormente a sus Brokers.
       // Se conserva el desglose y se registra la obligación Master->Broker como pending_master_payout SIN marcarla pagada por CN.
