@@ -1,0 +1,37 @@
+name: QA isolated Vite lock resolution
+on:
+  push:
+    branches: ['qa/vite-lock-resolution-20261216']
+permissions:
+  contents: read
+jobs:
+  resolve-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve supported security version without running package scripts
+        run: |
+          cp package-lock.json /tmp/before-lock.json
+          npm install --save-exact --package-lock-only --ignore-scripts --no-audit --no-fund vite@6.4.6
+          node - <<'NODE'
+          const fs=require('fs');
+          const before=JSON.parse(fs.readFileSync('/tmp/before-lock.json'));
+          const after=JSON.parse(fs.readFileSync('package-lock.json'));
+          const changes={};
+          for(const key of new Set([...Object.keys(before.packages),...Object.keys(after.packages)])){
+            if(JSON.stringify(before.packages[key])!==JSON.stringify(after.packages[key])) changes[key]=after.packages[key]??null;
+          }
+          console.log('LOCK_DELTA_START');
+          for(const [k,v] of Object.entries(changes)) console.log(JSON.stringify([k,v]));
+          console.log('LOCK_DELTA_END');
+          NODE
+      - name: Audit resolved runtime dependencies
+        run: |
+          npm audit --omit=dev --json > /tmp/audit.json || true
+          node scripts/prelaunch-dependency-audit.cjs /tmp/audit.json
