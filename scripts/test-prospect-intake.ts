@@ -266,6 +266,18 @@ describe("Prospect self-service: HTTP → PostgreSQL transaction → advisor inb
     expect(adminLinks.body.individual.some((l:any)=>l.status==="used")).toBe(true);
     expect(JSON.stringify(adminLinks.body)).not.toContain(token);
     expect(JSON.stringify(adminLinks.body)).not.toMatch(/token_hash|tokenHash/);
+    const selectedRole=adminLinks.body.links.find((l:any)=>l.ownerId===owner.id).role;
+    const filtered=await request(app).get(linksPath+"&role="+selectedRole+"&active=true").set("x-test-user-id",admin.id);
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.links.length).toBeGreaterThan(0);
+    expect(filtered.body.links.every((l:any)=>l.role===selectedRole&&l.active===true)).toBe(true);
+    expect((await request(app).get(linksPath+"&role=super_admin").set("x-test-user-id",admin.id)).status).toBe(400);
+    expect((await request(app).get(linksPath+"&createdFrom=2026-12-30&createdTo=2026-12-01").set("x-test-user-id",admin.id)).status).toBe(400);
+    expect((await request(app).get(linksPath+"&active=true").set("x-test-user-id",other.id)).status).toBe(403);
+    const none=await request(app).get(linksPath+"&createdTo=2000-01-01").set("x-test-user-id",admin.id);
+    expect(none.status).toBe(200);
+    expect(none.body.links).toHaveLength(0);
+
     // The public token remains one-use.
     expect((await submit(token,profile("5512345025"))).status).toBe(404);
   });
