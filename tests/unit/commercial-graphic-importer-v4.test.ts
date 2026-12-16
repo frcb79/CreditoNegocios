@@ -97,14 +97,22 @@ describe("COM-RES-GRAPHICS-V4: generic artwork import",()=>{
   expect(api).toContain("user?.role!==\"super_admin\"");
   expect(api).not.toContain("PUBLICAR REFERENCIAS FOTOGRAFICAS");
  });
- it("previews each imported version in a right-side panel without scrolling past 65 entries",()=>{
+ it("previews imported versions in a side panel with a paginated library instead of nested scroll",()=>{
   const admin=load("client/src/components/Commercial/CommercialResourcesAdmin.tsx");
   expect(admin).toContain('data-testid="resource-admin-template-list"');
   expect(admin).toContain('data-testid="resource-admin-scrollable-templates"');
   expect(admin).toContain('data-testid="resource-admin-preview-panel"');
   expect(admin).toContain('xl:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]');
   expect(admin).toContain('xl:sticky xl:top-4');
-  expect(admin).toContain('max-h-[68vh] overflow-y-auto');
+  expect(admin).not.toContain('max-h-[68vh] overflow-y-auto');
+  expect(admin).toContain('catalogPageItems.map');
+  expect(admin).toContain('visibleTemplates.slice(currentCatalogPage*12');
+  const page=load("client/src/pages/CommercialResources.tsx");
+  expect(page).toContain('data-testid="commercial-preview-dialog"');
+  expect(page).toContain('pageTemplates.map');
+  expect(page).toContain('visibleTemplates.slice(currentPage*libraryPageSize');
+  expect(page).toContain('data-testid="commercial-admin-tabs"');
+  expect(page).not.toContain('max-h-[68vh] overflow-y-auto');
   expect(admin).toContain('onClick={() => setPreviewTemplateId(item.id)}');
   expect(admin).toContain('<GraphicDraftPreview key={previewTemplate.id} template={previewTemplate} />');
   expect(admin).not.toContain('<CommercialPilotPreview />');
