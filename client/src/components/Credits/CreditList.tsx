@@ -48,6 +48,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { buildApiUrl } from "@/lib/runtimeConfig";
 import { cn } from "@/lib/utils";
+import { getAnnualIncomeLabel } from "@shared/annualIncome";
 
 type UnifiedCreditItem = {
   id: string;
@@ -97,6 +98,112 @@ const PIPELINE_STAGE_STATUSES: Record<string, string[]> = {
   por_firmar: ["winner_selected", "pending_signature", "contract_sent", "signing", "ready_for_signature"],
   dispersion: ["dispersed", "partially_dispersed", "in_dispersion"],
 };
+
+
+// Printable internal management sheet. Only explicitly selected fields are rendered;
+// never serialize full clients, institutions, proposals or remuneration records.
+type SheetField = readonly [string, string];
+const SHEET_MISSING = "No se registró";
+const SHEET_RESERVED = /comisi[oó]n|sobretasa|overrate|commission|master[\s_-]*broker|br[oó]ker|clabe|margen\s+(?:de\s+)?plataforma|reparto|remuneraci[oó]n/i;
+const SHEET_HTML_ENTITIES: Record<string,string> = {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"};
+const sheetEscape = (value: string) => value.replace(/[&<>"']/g, char => SHEET_HTML_ENTITIES[char] || char);
+function sheetValue(value: unknown): string {
+  if (value == null || (typeof value === "string" && !value.trim())) return SHEET_MISSING;
+  if (typeof value === "boolean") return value ? "Sí" : "No";
+  if (typeof value === "number") return Number.isFinite(value) ? value.toLocaleString("es-MX") : SHEET_MISSING;
+  if (Array.isArray(value)) return value.length ? value.map(sheetValue).join("; ") : SHEET_MISSING;
+  if (typeof value === "object") {
+    const range=value as {min?:unknown;max?:unknown};
+    if("min" in range || "max" in range) return "Mínimo: "+sheetValue(range.min)+" · Máximo: "+sheetValue(range.max);
+    return "Dato estructurado; verificar detalle en expediente";
+  }
+  if (typeof value !== "string") return SHEET_MISSING;
+  if (SHEET_RESERVED.test(value)) return "Información reservada; consultar expediente interno";
+  const labels: Record<string,string> = {si:"Sí",no:"No",persona_moral:"Persona moral",fisica_empresarial:"Persona física con actividad empresarial",fisica:"Persona física",sin_sat:"Sin SAT","no-disponible":"No disponible / por confirmar",desconocido:"Por confirmar"};
+  return labels[value] || value;
+}
+const sheetText = (value: unknown) => sheetEscape(sheetValue(value));
+const sheetFields = (source: any, fields: readonly SheetField[]) =>
+  fields.map(([key,label]) => "<tr><th scope='row'>" + sheetEscape(label) + "</th><td>" +
+    sheetEscape(key === "ingresoAnual" && source?.[key] && !SHEET_RESERVED.test(String(source[key])) ? getAnnualIncomeLabel(source[key]) : sheetValue(source?.[key])) + "</td></tr>").join("");
+const sheetTable = (source: any, fields: readonly SheetField[]) => "<table class='profile'><tbody>" + sheetFields(source,fields) + "</tbody></table>";
+const sheetMoney = (value: unknown) => value == null || value === "" || !Number.isFinite(Number(value)) ? SHEET_MISSING :
+  Number(value).toLocaleString("es-MX",{style:"currency",currency:"MXN"}) + " MXN";
+const sheetDate = (value: unknown) => {
+  if (!value) return SHEET_MISSING;
+  const date = new Date(String(value));
+  return Number.isNaN(date.getTime()) ? SHEET_MISSING : date.toLocaleDateString("es-MX",{timeZone:"America/Mexico_City"});
+};
+function openManagementSheet(client: Client, submission: any, matching: any, targets: any[], institutions: any[], product: string, status: string): boolean {
+  // A second, non-public document for authorized backoffice users only.
+  if (client.id !== submission.clientId || matching?.requestId !== submission.id || matching?.clientId !== client.id) return false;
+  const pm = client.type === "persona_moral", pfae = client.type === "fisica_empresarial", sinSat = client.type === "sin_sat";
+  const business = pm || pfae;
+  const identity: SheetField[] = [["type","Tipo de persona"],["businessName","Razón social"],["firstName","Nombre"],["lastName","Apellidos"],["rfc","RFC"],["email","Correo"],["phone","Teléfono"],["state","Estado"],["postalCode","Código postal"],["street","Calle"],["number","Número exterior"],["interior","Número interior"],["address","Dirección registrada"]];
+  const common: SheetField[] = [["ingresoAnual","Ingreso anual"],["capacidadPago","Capacidad de pago"],["experienciaCrediticia","Experiencia crediticia"],["historialPagos","Historial de pagos"],["creditosVigentes","Créditos vigentes"],["clientesBanco","Bancos del cliente"],["productosFinancieros","Productos financieros"],["referenciasComerciales","Referencias comerciales"],["objetivoCredito","Objetivo del crédito"],["plazoDeseado","Plazo deseado"]];
+  const company: SheetField[] = [["industry","Giro / actividad"],["sectoreEconomico","Sector económico"],["yearsInBusiness","Años de actividad"],["tiempoActividad","Antigüedad declarada"],["ingresoMensualPromedio","Ingreso mensual promedio"],["egresoMensualPromedio","Egreso mensual promedio"],["participacionVentasGobierno","Ventas a gobierno"],["ventasTerminalBancaria","Ventas por terminal bancaria"],["buroEmpresa","Buró de empresa"],["buroAccionistaPrincipal","Buró del accionista principal"],["atrasosDeudas","Antecedentes de atrasos, deudas o quitas"],["atrasosDetalles","Detalle de atrasos"],["garantia","Garantía"],["avalObligadoSolidario","Aval u obligado solidario"],["satCiec","Disposición a conectar SAT"],["estadosFinancieros","Estados financieros"],["opinionCumplimiento","Opinión de cumplimiento"],["opinionDetalles","Detalle de opinión de cumplimiento"]];
+  const personal: SheetField[] = [["ocupacion","Ocupación"],["edadCliente","Edad"],["estadoCivil","Estado civil"],["dependientesEconomicos","Dependientes económicos"],["tipoVivienda","Tipo de vivienda"],["ingresosFamiliares","Ingresos familiares"],["puesto","Puesto"],["antiguedadLaboral","Antigüedad laboral"],["antiguedadEmpleo","Antigüedad de empleo"],["ingresoMensualPromedioComprobables","Ingreso mensual comprobable"],["ingresoMensualPromedioNoComprobables","Ingreso mensual no comprobable"],["gastosFijosMensualesPromedio","Gastos fijos mensuales"],["buroPersonaFisica","Buró de persona física"],["atrasosDeudasBuro","Antecedentes de atrasos"],["atrasosDeudasBuroDetalles","Detalle de atrasos"],["cuentaConGarantiaFisica","Garantía"],["tieneAvalObligadoSolidarioFisica","Aval u obligado solidario"],["observacionesAdicionalesFisica","Observaciones financieras"]];
+  const informal: SheetField[] = [["nombreComercial","Nombre comercial"],["ocupacion","Ocupación"],["tiempoActividad","Antigüedad de actividad"],["ingresoMensualPromedioComprobablesSinSat","Ingreso mensual comprobable"],["ingresoMensualPromedioNoComprobablesSinSat","Ingreso mensual no comprobable"],["gastosFijosMensualesPromedioSinSat","Gastos fijos mensuales"],["buroPersonaFisicaSinSat","Buró de persona física"],["atrasosDeudasBuroSinSat","Antecedentes de atrasos"],["atrasosDeudasBuroDetallesSinSat","Detalle de atrasos"],["cuentaConGarantiaSinSat","Garantía"],["tieneAvalObligadoSolidarioSinSat","Aval u obligado solidario"],["observacionesAdicionalesSinSat","Observaciones financieras"]];
+  const guaranteeFields: SheetField[] = [["tipo","Tipo de bien"],["monto","Monto registrado"],["valor","Valor registrado"],["valorInmueble","Valor del inmueble"],["ano","Año"],["tipoInmueble","Tipo de inmueble"],["ubicacion","Ubicación"],["situacionLegal","Situación legal"],["descripcion","Descripción"]];
+  const guarantees = business ? [client.garantiaDetalles, ...(pfae ? [client.garantiaFisicaDetalles] : [])] : [sinSat ? client.garantiaSinSatDetalles : client.garantiaFisicaDetalles];
+  const currentCredits = Array.isArray(client.creditosVigentesDetalles) ? client.creditosVigentesDetalles : [];
+  const creditFields: SheetField[] = [["tipo","Tipo de crédito"],["institucion","Institución"],["saldoOriginal","Saldo original"],["saldo","Saldo actual"],["fechaInicio","Inicio"],["fechaTermino","Vencimiento"]];
+  const offers = [
+    ...(matching.compatible || []),
+    ...(matching.insufficientData || []),
+    ...(matching.notCompatible || []),
+  ];
+  const statusLabels: Record<string,string> = {COMPATIBLE:"Compatible",INSUFFICIENT_DATA:"Información insuficiente",NOT_COMPATIBLE:"No compatible según requisitos"};
+  const counts = matching.summary || {};
+  const offersHtml = offers.map((offer: any) => {
+    const criteria = [
+      ...(offer.criteria?.failed || []).map((criterion: any) => ({criterion, label:"No cumple"})),
+      ...(offer.criteria?.missing || []).map((criterion: any) => ({criterion, label:"Por confirmar"})),
+      ...(offer.criteria?.matched || []).map((criterion: any) => ({criterion, label:"Cumple"})),
+    ];
+    const existing = targets.filter(target => target.financialInstitutionId === offer.institutionId);
+    const selected = existing.length ? "Institución ya propuesta · " + existing.map(target => targetStatusConfig[target.status as keyof typeof targetStatusConfig]?.label || sheetValue(target.status)).join("; ") : "Institución aún no propuesta";
+    const next = offer.status === "COMPATIBLE" ? "Considerar para gestión; confirmar documentación y condiciones." : offer.status === "INSUFFICIENT_DATA" ? "Confirmar los datos pendientes; valorar consulta con la institución." : "Revisar las restricciones e identificar si existe una alternativa o excepción admisible; no implica aprobación.";
+    return "<section class='offer'><h3>" + sheetText(offer.institutionName || institutions.find(inst => inst.id === offer.institutionId)?.name) + " — " + sheetText(offer.offerName) + "</h3>" +
+      "<p><strong>" + sheetText(statusLabels[offer.status] || "Sin dictamen") + "</strong> · " + sheetEscape(selected) + " · Versión " + sheetText(offer.versionNumber) + "</p>" +
+      "<p>" + sheetText(offer.summary) + "</p>" +
+      "<table><thead><tr><th>Criterio / resultado</th><th>Requisito</th><th>Dato del cliente</th><th>Explicación</th></tr></thead><tbody>" +
+      (criteria.filter(({criterion}) => !SHEET_RESERVED.test(String(criterion.name || "") + " " + String(criterion.code || ""))).map(({criterion,label}) =>
+        "<tr><td><strong>" + sheetText(criterion.name) + "</strong><br>" + sheetEscape(label) + "</td><td>" + sheetText(criterion.requiredValue) + "</td><td>" + sheetText(criterion.actualValue) + "</td><td>" + sheetText(criterion.reason) + "</td></tr>").join("") || "<tr><td colspan='4'>No hay criterios detallados disponibles.</td></tr>") +
+      "</tbody></table><p><strong>Siguiente acción:</strong> " + sheetEscape(next) + "</p></section>";
+  }).join("");
+  const combinationsHtml = Array.isArray(matching.combinations) && matching.combinations.length ? "<h3>Alternativas combinadas de financiamiento</h3><p>Escenarios preliminares; requieren validar capacidad de pago conjunta y autorización de ambas instituciones.</p>" + matching.combinations.map((scenario:any,i:number)=>"<p><strong>Alternativa "+(i+1)+": "+sheetText(sheetMoney(scenario.totalAmount))+"</strong><br>"+(Array.isArray(scenario.allocations)?scenario.allocations.map((a:any)=>sheetText(a.institutionName||institutions.find(inst=>inst.id===a.institutionId)?.name)+" · "+sheetText(sheetMoney(a.amount))).join("<br>"):"")+"</p>").join("") : "";
+  const targetHtml = targets.map(target => {
+    const name = institutions.find(inst => inst.id === target.financialInstitutionId)?.name || target.institution?.name;
+    return "<tr><td>" + sheetText(name) + "</td><td>" + sheetText(targetStatusConfig[target.status as keyof typeof targetStatusConfig]?.label || target.status) + "</td><td>" + sheetText(target.adminNotes) + "</td><td>" + sheetText(target.details) + "</td></tr>";
+  }).join("");
+  const excluded = Array.isArray(matching.excludedOffers) ? matching.excludedOffers : [];
+  const win = window.open("", "_blank");
+  if (!win) return false;
+  win.opener = null;
+  const logo = sheetEscape(new URL("/credito-negocios-07.jpg",window.location.origin).href);
+  win.document.open();
+  win.document.write("<!doctype html><html lang='es'><head><meta charset='utf-8'><meta name='referrer' content='no-referrer'><meta http-equiv='Content-Security-Policy' content=\"default-src &apos;none&apos;; img-src "+sheetEscape(window.location.origin)+"; style-src &apos;unsafe-inline&apos;; base-uri &apos;none&apos;; form-action &apos;none&apos;\"><title>Ficha de gestión interna</title><style>" +
+    "@page{size:A4;margin:13mm}*{box-sizing:border-box}body{font:13px/1.45 Arial,sans-serif;color:#24364a;background:#fff;max-width:950px;margin:24px auto;padding:0 18px}header{background:#1f476b;color:white;padding:16px 20px;display:flex;align-items:center;gap:20px;print-color-adjust:exact;-webkit-print-color-adjust:exact}header img{max-width:175px;max-height:52px;object-fit:contain}h1{font-size:21px;margin:0}h2{font-size:16px;color:#1f476b;border-bottom:2px solid #1f476b;padding-bottom:5px;margin-top:24px;break-after:avoid}h3{font-size:14px;margin:12px 0 4px;break-after:avoid}p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0;table-layout:fixed}td,th{border:1px solid #d7e0e9;padding:6px 8px;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}th{background:#edf3f8;color:#1f476b}thead{display:table-header-group}tr{break-inside:avoid}.profile th{width:38%}.offer{border-top:1px solid #c5d5e3;margin-top:15px;padding-top:4px}.notice{color:#475569;font-size:12px}button{padding:8px 14px;border:1px solid #1f476b;border-radius:5px;background:#1f476b;color:white;cursor:pointer;margin:10px 0}@media print{body{margin:0;padding:0;max-width:none}button{display:none}}</style></head><body>" +
+    "<header><img src='" + logo + "' alt='Crédito Negocios'><div><h1>Ficha de gestión interna</h1><p>Confidencial · Mesa de Control</p></div></header><button id='print' type='button'>Imprimir / guardar PDF</button>" +
+    "<p class='notice'>Documento para análisis interno. No constituye aprobación ni autorización para compartir el expediente con terceros. Información del expediente y catálogo vigente al " + sheetDate(new Date()) + ".</p>" +
+    "<h2>1. Solicitud de financiamiento</h2>" + sheetTable({folio:submission.id,producto:product,monto:sheetMoney(submission.requestedAmount),fecha:sheetDate(submission.createdAt),estado:status,proposito:submission.purpose,plazo:(submission.term ?? client.plazoDeseado)},[["folio","Referencia"],["producto","Producto"],["monto","Monto solicitado"],["fecha","Fecha de solicitud"],["estado","Estado"],["proposito","Destino del crédito"],["plazo","Plazo solicitado / deseado"]]) +
+    "<h2>2. Identificación y contacto</h2>" + sheetTable(client,identity) +
+    (pm ? sheetTable(client.legalRepresentative,[["name","Representante legal"],["email","Correo del representante"]]) : "") +
+    "<h2>3. Perfil financiero completo</h2><p class='notice'>Los campos sin datos se muestran expresamente como No se registró. Un cero o una respuesta negativa registrada no equivalen a un dato faltante.</p>" +
+    sheetTable(client,common) + (business ? sheetTable(client,company) : "") + (pfae || (!pm && !sinSat) ? sheetTable(client,personal) : "") + (sinSat ? sheetTable(client,informal) : "") +
+    "<h3>Detalle de garantías</h3>" + guarantees.map(guarantee => sheetTable(guarantee,guaranteeFields)).join("") +
+    "<h3>Detalle de créditos vigentes</h3>" + (currentCredits.length ? currentCredits.map((credit,i) => "<p>Crédito " + (i+1) + "</p>" + sheetTable(credit,creditFields)).join("") : "<p>" + (client.creditosVigentes === "no" ? "El cliente declaró no tener créditos vigentes." : "No se registró el detalle de créditos vigentes.") + "</p>" + sheetTable(null,creditFields)) +
+    "<h2>4. Matching y revisión de alternativas</h2>" + "<p>Ofertas evaluadas: " + sheetText(counts.totalEvaluated) + " · Compatibles: " + sheetText(counts.compatibleCount) + " · Datos pendientes: " + sheetText(counts.insufficientDataCount) + " · No compatibles: " + sheetText(counts.notCompatibleCount) + ".</p>" +
+    "<p>El resultado es orientativo. Se muestran también las ofertas con requisitos pendientes o no cumplidos para revisión humana. Los datos faltantes no son rechazos automáticos. Revisar condiciones excluyentes antes de gestionar cualquier excepción.</p>" + (offersHtml || "<p>No se encontraron ofertas evaluadas para esta solicitud.</p>") + combinationsHtml +
+    (excluded.length ? "<p>Ofertas fuera de evaluación: " + excluded.length + ". Motivos: " + sheetText(Array.from(new Set(excluded.map((offer: any) => offer.reason)))) + ".</p>" : "") +
+    "<h2>5. Observaciones y seguimiento</h2>" + sheetTable({notes:client.notes,requestNotes:submission.brokerNotes},[["notes","Observaciones del expediente"],["requestNotes","Observaciones de la solicitud"]]) +
+    "<h3>Instituciones propuestas y observaciones de revisión</h3><table><thead><tr><th>Institución</th><th>Estado</th><th>Observaciones internas</th><th>Detalle</th></tr></thead><tbody>" + (targetHtml || "<tr><td colspan='4'>No hay instituciones propuestas.</td></tr>") + "</tbody></table>" +
+    "<p class='notice'>Validar la información faltante y las excepciones; registrar la decisión en el flujo existente de Gestión de Créditos.</p></body></html>");
+  win.document.close();
+  win.document.getElementById("print")?.addEventListener("click", () => win.print());
+  return true;
+}
 
 export default function CreditList() {
   const { user } = useAuth();
@@ -1641,6 +1748,20 @@ export default function CreditList() {
           ) : null}
 
           <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-between items-center gap-2 pt-4 border-t">
+            {isAdmin && selectedSubmissionId && selectedSubmission?.id === selectedSubmissionId && (
+              <Button type="button" variant="outline" data-testid="button-management-sheet"
+                disabled={!selectedClient || selectedClient.id !== selectedSubmission.clientId ||
+                  submissionMatching?.requestId !== selectedSubmissionId || !Array.isArray(submissionTargets)}
+                onClick={() => {
+                  if (!selectedClient || !submissionMatching || !Array.isArray(submissionTargets)) return;
+                  const status = submissionStatusConfig[selectedSubmission.status as keyof typeof submissionStatusConfig]?.label || selectedSubmission.status;
+                  const ok = openManagementSheet(selectedClient, selectedSubmission, submissionMatching, submissionTargets, institutions || [], getProductName(undefined,selectedSubmission), status);
+                  if (!ok) toast({ title:"No se pudo abrir la ficha",description:"Verifica que el expediente se haya cargado y permite ventanas emergentes para esta página.",variant:"destructive" });
+                }}>
+                <FileText className="w-4 h-4 mr-1.5" /> Ficha de gestión
+              </Button>
+            )}
+
             <Button
               variant="outline"
               onClick={() => {
