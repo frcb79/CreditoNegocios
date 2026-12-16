@@ -177,7 +177,7 @@ function openManagementSheet(client: Client, submission: any, matching: any, tar
     for(const o of rows){if(top.length>=10)break;if(!top.includes(o))top.push(o);}
   }
   const grouped=(kind:"matched"|"missing"|"failed")=>{
-    const map=new Map<string,{name:string;count:number;value:unknown}>();
+    const map=new Map<string,{name:string;count:number}>();
     for(const offer of top){
       const seen=new Set<string>();
       for(const criterion of cleanCriteria(offer,kind)){
@@ -185,12 +185,12 @@ function openManagementSheet(client: Client, submission: any, matching: any, tar
         if(!key||seen.has(key))continue;seen.add(key);
         const previous=map.get(key);
         if(previous)previous.count++;
-        else map.set(key,{name:sheetValue(criterion.name),count:1,value:criterion.actualValue});
+        else map.set(key,{name:sheetValue(criterion.name),count:1});
       }
     }
     return [...map.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,"es-MX"));
   };
-  const listGroups=(kind:"matched"|"missing"|"failed")=>grouped(kind).map(g=>"<li>"+sheetEscape(g.name)+(kind==="matched"&&g.value!=null?" · "+sheetText(g.value):"")+" <span class='muted'>("+g.count+" opciones)</span></li>").join("");
+  const listGroups=(kind:"matched"|"missing"|"failed")=>grouped(kind).map(g=>"<li>"+sheetEscape(g.name)+""+" <span class='muted'>("+g.count+" opciones)</span></li>").join("");
   const summariesHtml=top.length?"<div class='analysis-grid'><div><h3>Fortalezas registradas</h3><ul>"+(listGroups("matched")||"<li>Sin criterios favorables documentados.</li>")+"</ul></div><div><h3>Información por confirmar</h3><ul>"+(listGroups("missing")||"<li>Sin pendientes detectados.</li>")+"</ul><h3>Limitaciones detectadas</h3><ul>"+(listGroups("failed")||"<li>Sin incumplimientos detectados.</li>")+"</ul></div></div>":"";
   const offersHtml=top.map((offer:any,i:number)=>{
     const issue=(kind:"failed"|"missing",label:string)=>cleanCriteria(offer,kind).map((r:any)=>"<strong>"+sheetEscape(label)+": "+sheetText(r.name)+"</strong>"+(r.requiredValue!=null?" · Requisito: "+sheetText(r.requiredValue):"")+(r.actualValue!=null?" · Dato: "+sheetText(r.actualValue):"")).join("<br>");
