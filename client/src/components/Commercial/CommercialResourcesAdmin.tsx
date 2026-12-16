@@ -73,7 +73,8 @@ function GraphicDraftPreview({template}:{template:PublishedCommercialTemplate}) 
 
 const DEFAULT_ADMIN_FILTERS = {...INITIAL_LIBRARY_FILTERS, status:"available"};
 
-export default function CommercialResourcesAdmin() {
+type AdminSection = "resumen" | "prospeccion" | "plantillas" | "importar" | "sugerencias";
+export default function CommercialResourcesAdmin({section="plantillas",onNavigate}:{section?:AdminSection;onNavigate?:(section:AdminSection)=>void}={}) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [json, setJson] = useState(JSON.stringify(COM_RES_EXAMPLE, null, 2));
@@ -86,6 +87,7 @@ export default function CommercialResourcesAdmin() {
   const [selectedDraftIds,setSelectedDraftIds]=useState<string[]>([]);
   const [publishDialogOpen,setPublishDialogOpen]=useState(false);
   const [bulkPublicationApproved,setBulkPublicationApproved]=useState(false);
+  const [catalogPage,setCatalogPage]=useState(0);
   const [libraryFilters, setLibraryFilters] = useState<CommercialLibraryFilters>({...DEFAULT_ADMIN_FILTERS});
 
   const { data: campaignOverview } = useQuery<{ clicks: number; links: number; received: number; linked: number }>({
@@ -104,6 +106,9 @@ export default function CommercialResourcesAdmin() {
   // Preserve the selected revision when the list refreshes after imports or publication.
   const visibleTemplates = filterCommercialTemplates(templates, libraryFilters);
   const previewTemplate = visibleTemplates.find(item => item.id === previewTemplateId) ?? null;
+  const catalogPageCount=Math.max(1,Math.ceil(visibleTemplates.length/12));
+  const currentCatalogPage=Math.min(catalogPage,catalogPageCount-1);
+  const catalogPageItems=visibleTemplates.slice(currentCatalogPage*12,(currentCatalogPage+1)*12);
 
   const retiredCount=templates.filter(item=>item.status==="retired").length;
   const visibleDrafts=visibleTemplates.filter(item=>item.status==="draft");
@@ -286,10 +291,8 @@ export default function CommercialResourcesAdmin() {
 
   return (
     <section className="space-y-5" data-testid="commercial-resources-admin">
-      <div className="flex items-center gap-2">
-        <ShieldCheck className="h-5 w-5 text-primary" />
-        <h2 className="text-lg font-bold">Super Admin · Administración de plantillas</h2>
-      </div>
+      {section==="resumen" && <div className="space-y-4"><div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="admin-commercial-summary">{[["Enlaces emitidos",campaignOverview?.links],["Visitas al formulario",campaignOverview?.clicks],["Prospectos recibidos",campaignOverview?.received],["Plantillas publicadas",loadingTemplates||templateError?undefined:templates.filter(t=>t.status==="published").length]].map(([label,count])=><div key={String(label)} className="rounded-xl border bg-card p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-2 text-2xl font-bold">{count??"—"}</p></div>)}</div><p className="text-xs text-muted-foreground">Acumulados históricos. Las aperturas no representan solicitudes ni visitantes únicos.</p><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{([["prospeccion","Supervisar prospección"],["plantillas","Revisar biblioteca"],["importar","Importar materiales"],["sugerencias","Consultar sugerencias"]] as const).map(([id,label])=><Button key={id} variant="outline" className="h-auto min-h-12 whitespace-normal text-left" onClick={()=>onNavigate?.(id)}>{label}</Button>)}</div></div>}
+      {section==="importar" && <>
       <div className="rounded-xl border bg-card p-4 space-y-4" data-testid="resource-admin-graphic-import">
         <h3 className="font-semibold flex gap-2 items-center"><Upload className="w-4 h-4" />
           Importar lote de plantillas (ZIP)
@@ -329,7 +332,7 @@ export default function CommercialResourcesAdmin() {
         </Button>
         {importReport?.batchId && importReport.created>0 && (
           <Button size="sm" type="button" variant="outline"
-            onClick={()=>selectBatch(importReport.batchId!)}>
+            onClick={()=>{selectBatch(importReport.batchId!);onNavigate?.("plantillas");}}>
             Seleccionar borradores de este ZIP
           </Button>
         )}
@@ -339,7 +342,8 @@ export default function CommercialResourcesAdmin() {
           Ninguna plantilla se publicó.
         </p>}
       </div>
-      <div className="rounded-xl border bg-card p-4 space-y-4" data-testid="resource-admin-catalog">
+      </>}
+      {section==="plantillas" && <div className="rounded-xl border bg-card p-4 space-y-4" data-testid="resource-admin-catalog">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold flex gap-2 items-center">
             <Library className="h-4 w-4" /> Plantillas importadas · revisión y publicación
@@ -350,7 +354,7 @@ export default function CommercialResourcesAdmin() {
         </div>
         {templateError && <p className="text-sm text-destructive">No se pudo consultar el catálogo administrativo.</p>}
         <CommercialLibraryToolbar templates={templates} filters={libraryFilters}
-          onChange={setLibraryFilters} includeStatus />
+          onChange={filters=>{setLibraryFilters(filters);setCatalogPage(0);}} includeStatus />
         <div className="rounded-lg border p-3 space-y-2" data-testid="resource-admin-draft-deletion">
           <p className="text-xs text-muted-foreground">
             Selecciona los borradores filtrados y publícalos todos con una sola confirmación (máximo 200). Solo se publican versiones aprobadas; las anteriores quedan en el historial. También puedes eliminar borradores sin vínculos a campañas.
@@ -391,9 +395,9 @@ export default function CommercialResourcesAdmin() {
               : templates.length === 0 ? <p className="text-sm text-muted-foreground">Todavía no se han subido plantillas.</p>
               : visibleTemplates.length === 0 ? <p className="text-sm text-muted-foreground">No hay plantillas vigentes o en borrador que coincidan con los filtros. Si buscas versiones anteriores, utiliza «Ver retiradas» o cambia el filtro Estado.</p>
               : (
-                <div className="max-h-[68vh] overflow-y-auto overscroll-contain space-y-2 pr-2"
+                <div className="space-y-2"
                   data-testid="resource-admin-scrollable-templates">
-                  {visibleTemplates.map(item => (
+                  {catalogPageItems.map(item => (
                     <CommercialTemplateCard key={item.id} template={item}
                       compact selected={previewTemplateId===item.id}
                       onClick={() => setPreviewTemplateId(item.id)}>
@@ -429,6 +433,7 @@ export default function CommercialResourcesAdmin() {
                   ))}
                 </div>
               )}
+            {visibleTemplates.length>0&&<div className="flex items-center justify-between gap-2 flex-wrap"><span className="text-xs text-muted-foreground">{visibleTemplates.length} versiones · Página {currentCatalogPage+1} de {catalogPageCount}</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={currentCatalogPage===0} onClick={()=>setCatalogPage(currentCatalogPage-1)}>Anterior</Button><Button size="sm" variant="outline" disabled={currentCatalogPage+1>=catalogPageCount} onClick={()=>setCatalogPage(currentCatalogPage+1)}>Siguiente</Button></div></div>}
           </div>
           <div className="min-w-0 xl:sticky xl:top-4 rounded-lg border bg-muted/20 p-3 sm:p-4 space-y-3"
             data-testid="resource-admin-preview-panel" aria-live="polite">
@@ -480,10 +485,8 @@ export default function CommercialResourcesAdmin() {
             )}
           </div>
         </div>
-      </div>
-      <details className="rounded-xl border bg-card p-4" >
-        <summary className="cursor-pointer font-medium text-sm">Sugerencias recibidas (opcional)</summary>
-        <div className="mt-4 space-y-3">
+      </div>}
+      {section==="sugerencias" && <>
       <div className="rounded-xl border bg-card p-4 space-y-3" data-testid="resource-admin-suggestions">
         <h3 className="font-semibold flex items-center gap-2"><Inbox className="w-4 h-4" /> Sugerencias recibidas</h3>
         <p className="text-xs text-muted-foreground">Solo lectura. Sin estados, asignaciones ni obligación de respuesta.</p>
@@ -502,11 +505,8 @@ export default function CommercialResourcesAdmin() {
         )}
       </div>
 
-        </div>
-      </details>
-      <details className="rounded-xl border bg-card p-4" >
-        <summary className="cursor-pointer font-medium text-sm">Estadísticas de captación (opcional)</summary>
-        <div className="mt-4 space-y-3">
+      </>}
+      {section==="prospeccion" && <div className="space-y-3">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2" data-testid="admin-campaign-overview">
         {[
           ["Enlaces emitidos", campaignOverview?.links],
@@ -521,9 +521,8 @@ export default function CommercialResourcesAdmin() {
         ))}
       </div>
 
-        </div>
-      </details>
-      <details className="rounded-xl border bg-card p-4" >
+        </div>}
+      {section==="importar" && <details className="rounded-xl border bg-card p-4" >
         <summary className="cursor-pointer font-medium text-sm">Herramientas técnicas antiguas · edición JSON</summary>
         <div className="mt-4 space-y-3">
       <div className="rounded-xl border bg-card p-4 space-y-3">
@@ -567,7 +566,7 @@ export default function CommercialResourcesAdmin() {
       </div>
 
         </div>
-      </details>
+      </details>}
       <Dialog open={publishDialogOpen} onOpenChange={open=>{
         if(working)return;
         setPublishDialogOpen(open);

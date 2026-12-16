@@ -9,6 +9,7 @@ import { filterCommercialTemplates } from "@/lib/commercialLibrary";
 import CampaignLinkPanel from "@/components/Commercial/CampaignLinkPanel";
 import AdminProspectingLinks from "@/components/Commercial/AdminProspectingLinks";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/useAuth";
@@ -32,6 +33,10 @@ export default function CommercialResources() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [activeTab,setActiveTab]=useState<"plantillas"|"enlace"|"datos"|"sugerencias">("plantillas");
+  const [adminTab,setAdminTab]=useState<"resumen"|"prospeccion"|"plantillas"|"importar"|"sugerencias">("resumen");
+  const [previewOpen,setPreviewOpen]=useState(false);
+  const [libraryPage,setLibraryPage]=useState(0);
+  const libraryPageSize=12;
   const [commercialName,setCommercialName]=useState("");
   const [commercialPhone,setCommercialPhone]=useState("");
   const [savingCommercial,setSavingCommercial]=useState(false);
@@ -63,7 +68,12 @@ export default function CommercialResources() {
   }, [user, loadedUser]);
 
   const visibleTemplates = useMemo(() => filterCommercialTemplates(templates, libraryFilters), [templates, libraryFilters]);
-  const selection = visibleTemplates.find(t => t.id === selectedId) || visibleTemplates[0];
+  const selection = visibleTemplates.find(t => t.id === selectedId);
+  const pageCount=Math.max(1,Math.ceil(visibleTemplates.length/libraryPageSize));
+  const currentPage=Math.min(libraryPage,pageCount-1);
+  const pageTemplates=visibleTemplates.slice(currentPage*libraryPageSize,(currentPage+1)*libraryPageSize);
+  const openPreview=(id:string)=>{setSelectedId(id);setPreviewOpen(true);};
+  const copyLink=async()=>{try{await navigator.clipboard.writeText(campaignLink);toast({title:"Enlace copiado"});}catch{toast({title:"No se pudo copiar",description:"Abre Mi prospección para copiar manualmente.",variant:"destructive"});}};
   const branding = useMemo(() => ({
     displayName: safeBrandLabel(displayName),
     whatsapp,
@@ -135,7 +145,7 @@ export default function CommercialResources() {
     let live=true;
     setGraphicPreview("");
     setGraphicError("");
-    if (!selection?.definition.graphic || !identityReady) return;
+    if (!previewOpen || !selection?.definition.graphic || !identityReady) {setGraphicLoading(false);return;}
     setGraphicLoading(true);
     renderCommercialGraphic(selection,{
       displayName:graphicName,whatsapp:graphicPhone
@@ -145,7 +155,7 @@ export default function CommercialResources() {
       if(live)setGraphicError(err.message||"No se pudo mostrar el arte.");
     }).finally(()=>{if(live)setGraphicLoading(false);});
     return ()=>{live=false;};
-  }, [selection?.id, selection?.definition.graphic, identityReady, graphicName, graphicPhone]);
+  }, [previewOpen, selection?.id, selection?.definition.graphic, identityReady, graphicName, graphicPhone]);
 
   const copyCaption = async () => {
     if (!identityReady || !selection) {
@@ -260,21 +270,21 @@ export default function CommercialResources() {
 
   return (
     <MainLayout>
-      <Header title="Recursos Comerciales" subtitle={isSuperAdmin ? "Importar, revisar y aprobar plantillas comerciales" : "Plantillas aprobadas para comunicar alternativas de financiamiento"} />
+      <Header title="Recursos Comerciales" subtitle={isSuperAdmin ? "Administración y supervisión comercial" : "Herramientas para conseguir nuevos clientes"} />
       <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
         <div className="mx-auto max-w-7xl space-y-6 pb-12">
-          {canSuggest && <div className="rounded-2xl border border-blue-200 bg-gradient-to-r from-blue-50 to-white p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4" data-testid="commercial-link-shortcut">
+          {canSuggest && <div className="rounded-xl border bg-card p-4 flex flex-wrap items-center justify-between gap-3" data-testid="commercial-link-shortcut">
             <div className="flex items-start gap-3">
               <span className="rounded-xl bg-blue-100 p-2.5 text-blue-900"><Link2 className="w-5 h-5"/></span>
               <div><p className="font-semibold text-blue-950">Tu enlace personal de captación</p>
                 <p className="text-sm text-slate-600">Comparte tu enlace y recibe prospectos directamente en tu cuenta.</p></div>
             </div>
-            <Button size="sm" onClick={()=>setActiveTab("enlace")} data-testid="commercial-link-shortcut-action"><Link2 className="mr-2 h-4 w-4"/> Ver y copiar enlace</Button>
+            <div className="flex flex-wrap gap-2">{campaignLink && <Button size="sm" onClick={()=>void copyLink()}><Copy className="mr-2 h-4 w-4"/> Copiar enlace</Button>}<Button variant="outline" size="sm" onClick={()=>setActiveTab("enlace")} data-testid="commercial-link-shortcut-action">{campaignLink?"Mi actividad":"Obtener enlace"}</Button></div>
           </div>}
           {canSuggest && <div role="tablist" aria-label="Secciones de Recursos Comerciales"
             className="grid grid-cols-2 gap-2 rounded-xl border bg-slate-50 p-2 sm:grid-cols-4" data-testid="commercial-tabs">
             {([
-              ["plantillas","Plantillas",Megaphone],["enlace","Mi enlace",Link2],
+              ["plantillas","Plantillas",Megaphone],["enlace","Mi prospección",Link2],
               ["datos","Mis datos",UserRound],["sugerencias","Sugerencias",MessageSquareText],
             ] as const).map(([id,label,Icon])=><button type="button" key={id}
               role="tab" aria-selected={activeTab===id} data-testid={"commercial-tab-"+id}
@@ -283,19 +293,19 @@ export default function CommercialResources() {
               onClick={()=>setActiveTab(id)}><Icon className="h-4 w-4"/>{label}</button>)}
           </div>}
           {!isSuperAdmin && (!canSuggest || activeTab==="plantillas") && (<>
-          <div className="rounded-lg border bg-card p-4 flex gap-2 items-start">
+          <details className="rounded-lg border bg-card px-4 py-3"><summary className="cursor-pointer text-sm font-medium">Reglas de uso de materiales aprobados</summary><div className="mt-2 flex gap-2 items-start">
             <ShieldCheck className="w-5 h-5 text-primary shrink-0" />
             <p className="text-sm text-muted-foreground">
               Solo podrás utilizar materiales autorizados por Crédito Negocios. Los textos, beneficios y condiciones financieras no son editables.
               Tu nombre y WhatsApp son obligatorios. No se agrega logo ni avatar del asesor; se conserva el logo oficial de Crédito Negocios. {COMMERCIAL_DISCLAIMER}
             </p>
-          </div>
-          <div className="cn-adaptive-grid grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+          </div></details>
+          <div className="min-w-0">
             <section className="min-w-0 rounded-xl border bg-card p-4 sm:p-5 space-y-4">
               <h2 className="font-bold flex items-center gap-2"><Megaphone className="w-5 h-5 text-primary" /> Campañas disponibles</h2>
               {!isLoading && !error && (
                 <CommercialLibraryToolbar templates={templates} filters={libraryFilters}
-                  onChange={setLibraryFilters} />
+                  onChange={filters=>{setLibraryFilters(filters);setLibraryPage(0);setPreviewOpen(false);}} />
               )}
               {isLoading ? <p className="text-sm text-muted-foreground">Cargando plantillas aprobadas...</p> :
                 error ? <p className="text-sm text-destructive">No se pudo cargar el catálogo.</p> :
@@ -308,15 +318,15 @@ export default function CommercialResources() {
                     No hay plantillas con estos filtros. Prueba otra categoría o limpia los filtros.
                   </p>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[68vh] overflow-y-auto pr-2"
+                  <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3"
                     data-testid="resources-published-list">
-                    {visibleTemplates.map(item => (
+                    {pageTemplates.map(item => (
                       <CommercialTemplateCard key={item.id} template={item}
                         selected={selection?.id===item.id}
-                        onClick={()=>setSelectedId(item.id)}>
+                        onClick={()=>openPreview(item.id)}>
                         <Button size="sm" type="button"
                           variant={selection?.id===item.id?"default":"outline"}
-                          onClick={()=>setSelectedId(item.id)}
+                          onClick={()=>openPreview(item.id)}
                           data-testid={"approved-resource-"+item.id}>
                           Vista previa
                         </Button>
@@ -324,12 +334,16 @@ export default function CommercialResources() {
                     ))}
                   </div>
                 )}
+              {visibleTemplates.length>0 && <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-muted-foreground">{visibleTemplates.length} materiales · Página {currentPage+1} de {pageCount}</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={currentPage===0} onClick={()=>setLibraryPage(currentPage-1)}>Anterior</Button><Button size="sm" variant="outline" disabled={currentPage+1>=pageCount} onClick={()=>setLibraryPage(currentPage+1)}>Siguiente</Button></div></div>}
+            </section>
+            <Dialog open={previewOpen && Boolean(selection)} onOpenChange={setPreviewOpen}>
+              <DialogContent className="sm:max-w-4xl p-4 sm:p-6" data-testid="commercial-preview-dialog"><DialogHeader><DialogTitle>{selection?.name || "Vista previa"}</DialogTitle><DialogDescription>Material autorizado · descarga y comparte con tus datos.</DialogDescription></DialogHeader><div className="grid gap-4 md:grid-cols-2 items-start"><div>
               {selection && (
                 <div className="rounded-xl border border-blue-100 bg-blue-50/40 p-4 space-y-3" data-testid="commercial-personalization-info">
                   <div className="flex items-center justify-between gap-3">
                     <h3 className="font-semibold text-sm">Tus datos en la plantilla</h3>
                     {canSuggest && <Button variant="outline" size="sm"
-                      onClick={()=>setActiveTab("datos")} data-testid="commercial-edit-from-preview">
+                      onClick={()=>{setPreviewOpen(false);setActiveTab("datos");}} data-testid="commercial-edit-from-preview">
                       <Pencil className="mr-1 h-4 w-4"/> Editar
                     </Button>}
                   </div>
@@ -342,8 +356,8 @@ export default function CommercialResources() {
                   <p className="text-xs text-slate-600">El contenido aprobado y el logo institucional no se modifican.</p>
                 </div>
               )}
-            </section>
-            <section className="rounded-xl border bg-card p-4 sm:p-5 space-y-4">
+            </div>
+            <section className="min-w-0 space-y-4">
               <h2 className="font-bold">Vista previa de la plantilla aprobada</h2>
               {selection ? (
                 <>
@@ -392,7 +406,7 @@ export default function CommercialResources() {
                   </div>
                 </>
               ) : <p className="text-sm text-muted-foreground">Selecciona una plantilla cuando Super Admin publique las primeras campañas.</p>}
-            </section>
+            </section></div></DialogContent></Dialog>
           </div>
           </>)}
           {canSuggest && <div className={activeTab==="enlace"?"":"hidden"} aria-hidden={activeTab!=="enlace"}>
@@ -430,7 +444,11 @@ export default function CommercialResources() {
               </Button>
             </section>
           )}
-          {isSuperAdmin && <><AdminProspectingLinks /><CommercialResourcesAdmin /></>}
+          {isSuperAdmin && <>
+            <nav aria-label="Administración de recursos comerciales" className="flex flex-wrap gap-2 rounded-xl border bg-card p-2" data-testid="commercial-admin-tabs">{([["resumen","Resumen"],["prospeccion","Prospección"],["plantillas","Plantillas"],["importar","Importar"],["sugerencias","Sugerencias"]] as const).map(([id,label])=><Button key={id} type="button" variant={adminTab===id?"default":"ghost"} aria-pressed={adminTab===id} onClick={()=>setAdminTab(id)}>{label}</Button>)}</nav>
+            <div hidden={adminTab!=="prospeccion"}>{adminTab==="prospeccion" && <AdminProspectingLinks />}</div>
+            <CommercialResourcesAdmin section={adminTab} onNavigate={setAdminTab} />
+          </>}
         </div>
       </main>
     </MainLayout>

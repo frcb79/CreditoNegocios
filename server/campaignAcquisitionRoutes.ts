@@ -109,9 +109,10 @@ export function registerCampaignAcquisitionRoutes(app: Express, publish?: Prospe
     try{
       const u=await identify(req);
       if(u?.role!=="super_admin")return noAccess(res);
-      const input=z.object({ownerId:z.string().uuid().optional(),search:z.string().max(120).optional(),page:z.coerce.number().int().min(0).max(10000).default(0)}).strict().safeParse(req.query);
+      const input=z.object({ownerId:z.string().uuid().optional(),search:z.string().max(120).optional(),page:z.coerce.number().int().min(0).max(10000).default(0),role:z.enum(["broker","master_broker"]).optional(),active:z.enum(["true","false"]).optional(),createdFrom:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>!Number.isNaN(Date.parse(v))).optional(),createdTo:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>!Number.isNaN(Date.parse(v))).optional()}).strict().safeParse(req.query);
       if(!input.success)return res.status(400).json({message:"Filtros inválidos"});
-      const {ownerId,search,page}=input.data;
+      const {ownerId,search,page,role,active,createdFrom,createdTo}=input.data;
+      if(createdFrom&&createdTo&&createdFrom>createdTo)return res.status(400).json({message:"Periodo inválido"});
       const result=await pool.query(`
         SELECT l.id,l.owner_user_id AS "ownerId",concat_ws(' ',u.first_name,u.last_name) AS advisor,
           u.brand_name AS brand,u.role,l.created_at AS "createdAt",l.click_count AS clicks,
@@ -123,8 +124,12 @@ export function registerCampaignAcquisitionRoutes(app: Express, publish?: Prospe
         LEFT JOIN public.commercial_resource_templates t ON t.id=l.template_id
         WHERE ($1::varchar IS NULL OR l.owner_user_id=$1)
           AND ($2::text IS NULL OR concat_ws(' ',u.first_name,u.last_name,u.brand_name,u.email) ILIKE '%'||$2||'%')
+          AND ($4::text IS NULL OR u.role=$4)
+          AND ($5::boolean IS NULL OR (${activeLinkCondition})=$5)
+          AND ($6::date IS NULL OR l.created_at >= $6::date)
+          AND ($7::date IS NULL OR l.created_at < $7::date + INTERVAL '1 day')
         ORDER BY u.first_name,u.last_name,l.created_at DESC,l.id LIMIT 50 OFFSET $3`,
-        [ownerId||null,search?.trim()||null,page*50]);
+        [ownerId||null,search?.trim()||null,page*50,role||null,active??null,createdFrom||null,createdTo||null]);
       const individual=ownerId?await pool.query(`
         SELECT id,created_at AS "createdAt",expires_at AS "expiresAt",used_at AS "usedAt",
           disabled_at AS "disabledAt",client_id AS "clientId",lead_id IS NOT NULL AS "hasLead",

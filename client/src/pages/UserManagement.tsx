@@ -658,6 +658,13 @@ export default function UserManagement() {
     queryKey: ["/api/users"],
     enabled: isPlatformAdmin,
   });
+  useEffect(() => {
+    if (!isSuperAdmin || !legacyUsers) return;
+    const requested = new URLSearchParams(search).get("dossier");
+    if (!requested) return;
+    const found=legacyUsers.find(u=>u.id===requested && (u.role==="broker" || u.role==="master_broker"));
+    if(found){setDossierUser(found);navigate("/admin/usuarios?tab=global",{replace:true});}
+  },[isSuperAdmin,legacyUsers,search,navigate]);
   type LegalOverviewRow = {
     userId: string;
     status: "formalized" | "pending" | "requires_new_acceptance";
