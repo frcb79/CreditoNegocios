@@ -337,7 +337,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                       name="firstName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Nombre(s)</FormLabel>
+                          <FormLabel>Nombre(s) *</FormLabel>
                           <FormControl>
                             <Input placeholder="Nombre(s)" {...field} value={field.value || ''} data-testid="input-first-name" />
                           </FormControl>
@@ -351,7 +351,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                       name="lastName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Apellidos</FormLabel>
+                          <FormLabel>Apellidos *</FormLabel>
                           <FormControl>
                             <Input placeholder="Apellidos" {...field} value={field.value || ''} data-testid="input-last-name" />
                           </FormControl>
@@ -532,7 +532,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                       name="firstName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Nombre(s)</FormLabel>
+                          <FormLabel>Nombre(s) *</FormLabel>
                           <FormControl>
                             <Input placeholder="Nombre(s)" {...field} value={field.value || ''} data-testid="input-first-name" />
                           </FormControl>
@@ -546,7 +546,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                       name="lastName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Apellidos</FormLabel>
+                          <FormLabel>Apellidos *</FormLabel>
                           <FormControl>
                             <Input placeholder="Apellidos" {...field} value={field.value || ''} data-testid="input-last-name" />
                           </FormControl>
@@ -933,7 +933,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                     name="businessName"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Razón Social</FormLabel>
+                        <FormLabel>Razón Social *</FormLabel>
                         <FormControl>
                           <Input placeholder="Razón Social de la empresa" {...field} value={field.value || ''} data-testid="input-business-name" />
                         </FormControl>
@@ -948,7 +948,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                       name="industry"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Giro/Industria</FormLabel>
+                          <FormLabel>Giro/Industria *</FormLabel>
                           <FormControl>
                             <Input placeholder="Ej. Comercio, Manufactura" {...field} value={field.value || ''} data-testid="input-industry" />
                           </FormControl>
@@ -962,7 +962,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                       name="yearsInBusiness"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Años en el Negocio</FormLabel>
+                          <FormLabel>Años en el Negocio *</FormLabel>
                           <FormControl>
                             <Input 
                               type="number"
@@ -1016,7 +1016,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                       name="firstName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Nombre(s)</FormLabel>
+                          <FormLabel>Nombre(s) *</FormLabel>
                           <FormControl>
                             <Input placeholder="Nombre(s)" {...field} value={field.value || ''} data-testid="input-first-name" />
                           </FormControl>
@@ -1030,7 +1030,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                       name="lastName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Apellidos</FormLabel>
+                          <FormLabel>Apellidos *</FormLabel>
                           <FormControl>
                             <Input placeholder="Apellidos" {...field} value={field.value || ''} data-testid="input-last-name" />
                           </FormControl>
@@ -1074,7 +1074,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                       name="industry"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Giro Profesional</FormLabel>
+                          <FormLabel>Giro Profesional *</FormLabel>
                           <FormControl>
                             <Input placeholder="Ej. Consultoría, Servicios" {...field} value={field.value || ''} data-testid="input-industry" />
                           </FormControl>
@@ -1480,6 +1480,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                                       </SelectTrigger>
                                     </FormControl>
                                     <SelectContent>
+                                      <SelectItem value="no-disponible">No lo conozco</SelectItem>
                                       <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
                                       <SelectItem value="bueno-592-693">Bueno 592-693</SelectItem>
                                       <SelectItem value="medio-524-591">Medio 524-591</SelectItem>
@@ -2081,7 +2082,8 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                                         </SelectTrigger>
                                       </FormControl>
                                       <SelectContent>
-                                        <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
+                                        <SelectItem value="no-disponible">No lo conozco</SelectItem>
+                                      <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
                                         <SelectItem value="bueno-592-693">Bueno 592-693</SelectItem>
                                         <SelectItem value="medio-524-591">Medio 524-591</SelectItem>
                                         <SelectItem value="bajo-490-523">Bajo 490-523</SelectItem>
@@ -2780,6 +2782,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                                       </SelectTrigger>
                                     </FormControl>
                                     <SelectContent>
+                                      <SelectItem value="no-disponible">No lo conozco</SelectItem>
                                       <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
                                       <SelectItem value="bueno-592-693">Bueno 592-693</SelectItem>
                                       <SelectItem value="medio-524-591">Medio 524-591</SelectItem>
@@ -3095,7 +3098,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                                 name="estadosFinancieros"
                                 render={({ field }) => (
                                   <FormItem>
-                                    <FormLabel>¿Cuenta con Estados Financieros?</FormLabel>
+                                    <FormLabel>¿Cuenta con Estados Financieros? *</FormLabel>
                                     <Select onValueChange={field.onChange} value={field.value || ""}>
                                       <FormControl>
                                         <SelectTrigger data-testid="select-pfae-financial-statements">
@@ -3119,7 +3122,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                               name="opinionCumplimiento"
                               render={({ field }) => (
                                 <FormItem>
-                                  <FormLabel>Opinión de Cumplimiento</FormLabel>
+                                  <FormLabel>Opinión de Cumplimiento *</FormLabel>
                                   <Select onValueChange={field.onChange} value={field.value || ""}>
                                     <FormControl>
                                       <SelectTrigger data-testid="select-pfae-compliance-opinion">
@@ -3512,7 +3515,8 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                                         </SelectTrigger>
                                       </FormControl>
                                       <SelectContent>
-                                        <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
+                                        <SelectItem value="no-disponible">No lo conozco</SelectItem>
+                                      <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
                                         <SelectItem value="bueno-592-693">Bueno 592-693</SelectItem>
                                         <SelectItem value="medio-524-591">Medio 524-591</SelectItem>
                                         <SelectItem value="bajo-490-523">Bajo 490-523</SelectItem>
@@ -3537,6 +3541,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                                         </SelectTrigger>
                                       </FormControl>
                                       <SelectContent>
+                                        <SelectItem value="no-disponible">No lo conozco</SelectItem>
                                         <SelectItem value="alto-310-400">Alto 310-400</SelectItem>
                                         <SelectItem value="bueno-250-309">Bueno 250-309</SelectItem>
                                         <SelectItem value="medio-230-249">Medio 230-249</SelectItem>
@@ -3718,7 +3723,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                                 name="estadosFinancieros"
                                 render={({ field }) => (
                                   <FormItem>
-                                    <FormLabel>¿Cuenta con Estados Financieros?</FormLabel>
+                                    <FormLabel>¿Cuenta con Estados Financieros? *</FormLabel>
                                     <Select onValueChange={field.onChange} value={field.value || ""}>
                                       <FormControl>
                                         <SelectTrigger data-testid="select-financial-statements">
@@ -3742,7 +3747,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewCli
                               name="opinionCumplimiento"
                               render={({ field }) => (
                                 <FormItem>
-                                  <FormLabel>Opinión de Cumplimiento</FormLabel>
+                                  <FormLabel>Opinión de Cumplimiento *</FormLabel>
                                   <Select onValueChange={field.onChange} value={field.value || ""}>
                                     <FormControl>
                                       <SelectTrigger data-testid="select-compliance-opinion">

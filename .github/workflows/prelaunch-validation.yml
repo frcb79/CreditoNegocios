@@ -48,6 +48,7 @@ on:
       - 'fix/issue65-public-prequalification-8sec-*'
       - 'release/first-party-api-session-*'
       - 'staging/prod-parity-guard-*'
+      - 'feat/prospect-minimum-intake-*'
       - 'release/commercial-bulk-publish-*'
   workflow_dispatch:
 concurrency:

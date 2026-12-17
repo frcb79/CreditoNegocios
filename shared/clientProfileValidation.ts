@@ -93,10 +93,7 @@ export function validateMinimumClientIntake(data:any,ctx:z.RefinementCtx) {
  answer(pm?"atrasosDeudas":noSat?"atrasosDeudasBuroSinSat":"atrasosDeudasBuro","antecedentes de atrasos");
  const g=pf?"cuentaConGarantiaFisica":noSat?"cuentaConGarantiaSinSat":"garantia";
  if(!["sin-garantia","hipotecaria","prendaria","otros"].includes(data[g]))add(g,"Selecciona si cuentas con garantía");
- if(data[g]&&data[g]!=="sin-garantia"){
-   const detail=data[pf?"garantiaFisicaDetalles":noSat?"garantiaSinSatDetalles":"garantiaDetalles"]||{};
-   if(!filled(detail.tipo)&&!filled(detail.tipoInmueble))add(g,"Indica el tipo de garantía");
- }
+
  answer(pf?"tieneAvalObligadoSolidarioFisica":noSat?"tieneAvalObligadoSolidarioSinSat":"avalObligadoSolidario","aval u obligado solidario");
  if(pm||pfae){
    requireText("participacionVentasGobierno","Ventas a gobierno");
