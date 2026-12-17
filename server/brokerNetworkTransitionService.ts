@@ -3,6 +3,7 @@ import { and, desc, eq, or, sql } from "drizzle-orm";
 import { db } from "./db";
 import {
   commercialAuditLogs,
+  clients, credits, commissions, commercialOpportunities, sessions,
   notifications,
   tenantMembers,
   tenants,
@@ -13,7 +14,8 @@ import {
 export type BrokerNetworkTransitionAction =
   | "assign_master"
   | "assign_platform"
-  | "promote_master";
+  | "promote_master"
+  | "correct_collaborator";
 
 export interface BrokerNetworkTransitionInput {
   actorUserId: string;
@@ -286,7 +288,51 @@ function transitionActionLabel(action: BrokerNetworkTransitionAction) {
       return "broker_assigned_to_platform";
     case "promote_master":
       return "broker_promoted_to_master";
+    case "correct_collaborator": return "broker_collaborator_role_corrected";
   }
+}
+
+
+// Only correct a misclassified collaborator; never demote an actual Master owner.
+export function isMisclassifiedMasterCollaborator(role:string, memberships: {role:string;tenantType:string}[], ownedOrganizations:number, historicalOrNetworkReferences:number) {
+  return role==="master_broker" && memberships.length===1 && memberships[0].role==="member" &&
+    memberships[0].tenantType==="master_broker" && ownedOrganizations===0 && historicalOrNetworkReferences===0;
+}
+async function getMisclassifiedCollaborator(tx:any, broker:any) {
+  const rows=await tx.select({member:tenantMembers,tenant:tenants}).from(tenantMembers).innerJoin(tenants,eq(tenantMembers.tenantId,tenants.id)).where(eq(tenantMembers.userId,broker.id));
+  const owned=await tx.select({id:tenants.id}).from(tenants).where(ownerUserIdPredicate(broker.id));
+  const references=await Promise.all([
+    tx.select({id:users.id}).from(users).where(eq(users.masterBrokerId,broker.id)).limit(1),
+    tx.select({id:clients.id}).from(clients).where(eq(clients.brokerId,broker.id)).limit(1),
+    tx.select({id:credits.id}).from(credits).where(or(eq(credits.brokerId,broker.id),eq(credits.originMasterBrokerId,broker.id))).limit(1),
+    tx.select({id:commissions.id}).from(commissions).where(or(eq(commissions.brokerId,broker.id),eq(commissions.masterBrokerId,broker.id))).limit(1),
+    tx.select({id:commercialOpportunities.id}).from(commercialOpportunities).where(or(eq(commercialOpportunities.brokerId,broker.id),eq(commercialOpportunities.masterBrokerId,broker.id))).limit(1),
+  ]);
+  if(!isMisclassifiedMasterCollaborator(broker.role,rows.map((r:any)=>({role:r.member.role,tenantType:r.tenant.type})),owned.length,references.reduce((n:number,r:any[])=>n+r.length,0)))return null;
+  const {member,tenant}=rows[0];
+  if(tenant.isActive===false)return null;
+  const owners=await tx.select({user:users,member:tenantMembers}).from(tenantMembers).innerJoin(users,eq(tenantMembers.userId,users.id)).where(and(eq(tenantMembers.tenantId,tenant.id),eq(tenantMembers.role,"owner"),eq(tenantMembers.isActive,true),eq(users.role,"master_broker")));
+  if(owners.length!==1||owners[0].user.id===broker.id||owners[0].user.isActive===false||owners[0].user.status!=="active")return null;
+  return {member,tenant,master:owners[0].user};
+}
+export function correctedCollaboratorPermissions(permissions:any,canOriginate:boolean){
+ const modules=["dashboard","clientes","creditos","comisiones","financieras","sistema_productos","documentos","configuracion"];
+ const actions=["view","edit","submit_proposals"];
+ const original=permissions&&typeof permissions==="object"?permissions:{};
+ return {scope:"own",modules:(Array.isArray(original.modules)?original.modules:modules).filter((m:string)=>modules.includes(m)&&(canOriginate||m!=="comisiones")),actions:(Array.isArray(original.actions)?original.actions:actions).filter((a:string)=>actions.includes(a))};
+}
+async function correctCollaboratorRole(tx:any,broker:any,actor:any,input:BrokerNetworkTransitionInput,reason:string){
+ const eligible=await getMisclassifiedCollaborator(tx,broker);
+ if(!eligible||input.targetMasterBrokerId!==eligible.master.id||input.reactivate)throw new BrokerNetworkTransitionError("Sólo se puede corregir un colaborador sin organización propia, red u operaciones, dentro de su Master actual. No se reactivan cuentas.",409,"COLLABORATOR_CORRECTION_NOT_ALLOWED");
+ const {member,tenant,master}=eligible;
+ const canOriginate=member.isActive===true&&broker.isActive!==false&&broker.status==="active";
+ const now=new Date();
+ const [user]=await tx.update(users).set({role:"broker",masterBrokerId:master.id,permissions:correctedCollaboratorPermissions(broker.permissions,canOriginate),referralCode:null,updatedAt:now}).where(and(eq(users.id,broker.id),eq(users.role,"master_broker"))).returning({id:users.id,role:users.role,masterBrokerId:users.masterBrokerId,isActive:users.isActive,status:users.status});
+ if(!user)throw new BrokerNetworkTransitionError("El perfil cambió. Actualiza y vuelve a revisar.",409,"COLLABORATOR_CHANGED");
+ await tx.update(tenantMembers).set({canOriginate,updatedAt:now}).where(eq(tenantMembers.id,member.id));
+ await tx.delete(sessions).where(sql`COALESCE(${sessions.sess}#>>'{passport,user,claims,sub}',${sessions.sess}#>>'{passport,user,id}')=${broker.id}`);
+ const [audit]=await tx.insert(commercialAuditLogs).values({entityType:"broker_network_assignment",entityId:broker.id,brokerId:broker.id,performedBy:actor.id,action:"broker_collaborator_role_corrected",previousState:"master_broker",newState:"master:"+master.id,metadata:{reason,previousRole:broker.role,newRole:"broker",previousMasterBrokerId:broker.masterBrokerId,newMasterBrokerId:master.id,brokerTenantId:tenant.id,memberId:member.id,previousCanOriginate:member.canOriginate,newCanOriginate:canOriginate,membershipActivePreserved:member.isActive,historicalAttributionPreserved:true,effectiveAt:now.toISOString()},createdAt:now}).returning();
+ return {user,tenant:{id:tenant.id,name:tenant.name,type:tenant.type},audit,transition:{action:input.action,previousRole:"master_broker",newRole:"broker",newMasterBrokerId:master.id,canOriginate,reactivated:false,historicalAttributionPreserved:true}};
 }
 
 export async function executeBrokerNetworkTransition(input: BrokerNetworkTransitionInput) {
@@ -320,6 +366,7 @@ export async function executeBrokerNetworkTransition(input: BrokerNetworkTransit
     if (!broker) {
       throw new BrokerNetworkTransitionError("Broker no encontrado.", 404, "BROKER_NOT_FOUND");
     }
+    if(input.action==="correct_collaborator")return correctCollaboratorRole(tx,broker,actor,input,reason);
     if (broker.role !== "broker") {
       throw new BrokerNetworkTransitionError(
         "Sólo un usuario con rol Broker puede moverse de red o convertirse en Master Broker.",
@@ -689,9 +736,10 @@ export async function getBrokerNetworkTransitionContext(actorUserId: string, bro
   if (!broker) {
     throw new BrokerNetworkTransitionError("Broker no encontrado.", 404, "BROKER_NOT_FOUND");
   }
-  if (broker.role !== "broker") {
+  const correction=broker.role==="master_broker"?await getMisclassifiedCollaborator(db,broker):null;
+  if (broker.role !== "broker" && !correction) {
     throw new BrokerNetworkTransitionError(
-      "El usuario seleccionado ya no tiene rol Broker.",
+      "Un Master titular no puede convertirse con este procedimiento. Requiere revisar y conservar su organización y operaciones.",
       409,
       "TARGET_NOT_BROKER",
     );
@@ -707,7 +755,7 @@ export async function getBrokerNetworkTransitionContext(actorUserId: string, bro
     .select()
     .from(tenants)
     .where(and(eq(tenants.type, "broker"), ownerUserIdPredicate(broker.id)));
-  const brokerTenant = brokerTenants.length === 1 ? brokerTenants[0] : null;
+  const brokerTenant = correction?.tenant || (brokerTenants.length === 1 ? brokerTenants[0] : null);
 
   const masterUsers = await db
     .select({
@@ -747,7 +795,7 @@ export async function getBrokerNetworkTransitionContext(actorUserId: string, bro
     );
 
   const currentMaster =
-    broker.masterBrokerId ? masters.find((master) => master.id === broker.masterBrokerId) || null : null;
+    correction ? masters.find(master=>master.id===correction.master.id)||null : broker.masterBrokerId ? masters.find((master) => master.id === broker.masterBrokerId) || null : null;
 
   const history = await getBrokerNetworkTransitionHistory(actorUserId, broker.id);
 
@@ -762,6 +810,9 @@ export async function getBrokerNetworkTransitionContext(actorUserId: string, bro
       status: broker.status || (broker.isActive ? "active" : "inactive"),
       isActive: broker.isActive,
     },
+    correctionOnly:Boolean(correction),
+    correctionMasterId:correction?.master.id,
+    correctionMemberActive:correction?.member.isActive,
     brokerTenant,
     platformTenant,
     currentMaster,

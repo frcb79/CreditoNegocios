@@ -4368,6 +4368,8 @@ export class DbStorage implements IStorage {
     lastName: string;
     internalRole: TenantMemberRole;
     userRole: string;
+    canOriginate?: boolean;
+    masterBrokerId?: string | null;
     customRoleTitle?: string | null;
     permissions?: unknown;
     password?: string | null;
@@ -4411,7 +4413,7 @@ export class DbStorage implements IStorage {
             authMethod: params.authMethod || "local",
             resetToken: params.resetToken || null,
             resetTokenExpiry: params.resetTokenExpiry || null,
-            masterBrokerId: null,
+            masterBrokerId: params.masterBrokerId ?? null,
             isActive: true,
           })
           .returning();
@@ -4427,6 +4429,7 @@ export class DbStorage implements IStorage {
           tenantId: params.tenantId,
           userId: user.id,
           role: params.internalRole,
+          canOriginate: params.internalRole === 'owner' || params.canOriginate === true,
           isActive: true,
           joinedAt: new Date(),
           updatedAt: new Date(),

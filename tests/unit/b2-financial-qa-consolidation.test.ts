@@ -627,7 +627,22 @@ describe("AG — QA FINANCIERO CONSOLIDADO | CIERRE FASE 2B", () => {
 
       expect(getRes.status).toBe(200);
       expect(getRes.body.appShare).toBeUndefined();
-      expect(getRes.body.masterBroker.clabe).toBe("**************1111");
+      expect(getRes.body.masterBroker).toBeUndefined();
+      expect(getRes.body.masterBrokerShare).toBeUndefined();
+      expect(Number(getRes.body.amount)).toBe(15000);
+      expect(Number(getRes.body.payoutAmount)).toBe(15000);
+      expect(getRes.body.rates.masterBroker).toBeUndefined();
+      expect(getRes.body.shares.totalAmount).toBeUndefined();
+      for(const url of ["/api/commissions","/api/commissions/my-commissions"]){
+        const list=await request(app).get(url);
+        expect(list.status).toBe(200);
+        const own=list.body.find((x:any)=>x.id===commission.id);
+        expect(own).toBeDefined();
+        expect(Number(own.amount)).toBe(15000);
+        expect(own.masterBrokerShare).toBeUndefined();
+        expect(own.providerResponse).toBeUndefined();
+        expect(list.body.every((x:any)=>x.brokerId===broker.id)).toBe(true);
+      }
 
       // Super Admin consulta comisiones: SÍ ve appShare y la CLABE sin enmascarar
       currentAuthUser = admin;
