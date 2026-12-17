@@ -3,6 +3,8 @@ import { isAuthenticated } from "./auth";
 import { storage } from "./storage";
 import { withAccountAccess } from "./accountAccess";
 import { getDocumentAccessTarget } from "./documentStorage";
+import { evaluateDocumentStatus } from "./commissionDocumentValidationService";
+import { getEffectivePermissions } from "./middleware/rbacMiddleware";
 
 export const isBrokerPersonalDocument = (doc: any, userId: string) =>
   doc.brokerId === userId && !doc.clientId && !doc.creditId;
@@ -49,10 +51,12 @@ export function registerBrokerDossierRoutes(app: Express) {
           brandName: user.brandName, bankName: user.bankName, clabe: user.clabe, accountHolder: user.accountHolder,
           accessStatus: user.accessStatus, accessStatusExpiresAt: user.accessStatusExpiresAt,
           master: master ? { id: master.id, name: [master.firstName, master.lastName].filter(Boolean).join(" "), email: master.email } : null },
-        memberships: await Promise.all(memberships.map(async m => ({ name: (await storage.getTenant(m.tenantId))?.name || "Organización", role: m.role, isActive: m.isActive, joinedAt: m.joinedAt }))),
+        memberships: await Promise.all(memberships.map(async m => ({ name: (await storage.getTenant(m.tenantId))?.name || "Organización", role: m.role, canOriginate: m.role === 'owner' || m.canOriginate === true, isActive: m.isActive, joinedAt: m.joinedAt }))),
+        permissions: getEffectivePermissions(user),
         documents: documents.filter(d => isBrokerPersonalDocument(d, user.id)).map(d => ({
           id: d.id, type: d.type, fileName: d.fileName, mimeType: d.mimeType, fileSize: d.fileSize,
           uploadedAt: d.uploadedAt, expiresAt: d.expiresAt, isValid: d.isValid,
+          reviewStatus: evaluateDocumentStatus(d).status, reviewNotes: evaluateDocumentStatus(d).notes, reviewedAt: evaluateDocumentStatus(d).reviewedAt,
         })),
         acceptances: acceptances.map(a => ({ id: a.id, document: a.document, version: a.version, acceptedAt: a.acceptedAt })),
         activity: activity.map(a => ({ id: a.id, action: a.action, newState: a.newState, createdAt: a.createdAt,

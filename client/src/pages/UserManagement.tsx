@@ -938,7 +938,7 @@ export default function UserManagement() {
     setSelectedPreset(null);
     setModalTab("basic");
     const perms = (member.user?.permissions as any) || {};
-    const memberCanOriginate = member.role === 'owner' || (member.canOriginate ?? true);
+    const memberCanOriginate = member.role === 'owner' || member.canOriginate === true;
     const delegable = getDelegableModules(memberCanOriginate).map(m => m.id);
 
     const defaultMods = member.user?.role === 'master_broker'
@@ -1393,7 +1393,7 @@ export default function UserManagement() {
                                 </td>
 
                                 <td className="py-2.5 px-3">
-                                  {getMemberRoleBadge(m.role)}
+                                  {getMemberRoleBadge(m.role)}<p className="text-xs mt-1">{m.role==='owner'||m.canOriginate?'Originador':'Operativo · sin comisión'}</p>
                                 </td>
 
                                 <td className="py-2.5 px-3">
@@ -1425,6 +1425,7 @@ export default function UserManagement() {
                                       </Badge>
                                     </div>
                                   )}
+                                  <details className="text-xs mt-1"><summary className="cursor-pointer">Ver accesos</summary><p className="mt-1">Módulos: {Array.isArray(perms.modules)?SYSTEM_MODULES.filter(x=>perms.modules.includes(x.id)).map(x=>x.label).join(" · ")||"Ninguno":"Según rol"}</p><p>Acciones: {Array.isArray(perms.actions)?SYSTEM_ACTIONS.filter(x=>perms.actions.includes(x.id)).map(x=>x.label).join(" · ")||"Ninguna":"Según rol"}</p></details>
                                 </td>
 
                                 <td className="py-2.5 px-3 text-center">
@@ -1673,7 +1674,7 @@ export default function UserManagement() {
                               <div>
                                 <span className="text-[10px] font-semibold text-slate-400 block uppercase">Rol / Cargo</span>
                                 <div className="mt-0.5 space-y-1">
-                                  {getMemberRoleBadge(m.role)}
+                                  {getMemberRoleBadge(m.role)}<p>{m.role==="owner"||m.canOriginate?"Originador":"Operativo · sin comisión"}</p>
                                   {m.user?.customRoleTitle && (
                                     <div className="text-[10px] font-medium text-primary truncate">
                                       {m.user.customRoleTitle}
@@ -1699,6 +1700,7 @@ export default function UserManagement() {
                               </div>
                             </div>
 
+                            <details className="text-xs"><summary>Ver accesos</summary><p>Módulos: {Array.isArray(perms.modules)?SYSTEM_MODULES.filter(x=>perms.modules.includes(x.id)).map(x=>x.label).join(" · ")||"Ninguno":"Según rol"}</p><p>Acciones: {Array.isArray(perms.actions)?SYSTEM_ACTIONS.filter(x=>perms.actions.includes(x.id)).map(x=>x.label).join(" · ")||"Ninguna":"Según rol"}</p></details>
                             {/* Card Footer: Joined Date + Action Buttons */}
                             <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500">
                               <span>Ingreso: {m.joinedAt ? format(new Date(m.joinedAt), "dd/MM/yyyy") : "—"}</span>
@@ -2001,7 +2003,7 @@ export default function UserManagement() {
                                 data-testid={`button-network-transition-${u.id}`}
                               >
                                 <ArrowRightLeft className="h-3.5 w-3.5 mr-1" />
-                                Red
+                                Cambiar afiliación
                               </Button>
                             )}
                             {isSuperAdmin && (
@@ -2020,7 +2022,7 @@ export default function UserManagement() {
                                 data-testid={`button-operational-status-${u.id}`}
                               >
                                 <Shield className="h-3.5 w-3.5 mr-1" />
-                                Estado
+                                Habilitar / inhabilitar
                               </Button>
                             )}
                             <Button
