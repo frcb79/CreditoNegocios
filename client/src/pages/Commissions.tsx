@@ -87,7 +87,7 @@ const commissionLabel = (value: string | null | undefined) => {
 
 export default function Commissions() {
   const { user } = useAuth();
-  const canProcessPayments = user?.role === 'admin' || user?.role === 'super_admin';
+  const canProcessPayments = user?.role === 'super_admin';
   const isSuperAdmin = user?.role === 'admin' || user?.role === 'super_admin';
   const showInternalEconomics = user?.role === 'super_admin';
   const isMasterBrokerRole = user?.role === 'master_broker';

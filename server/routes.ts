@@ -6203,6 +6203,8 @@ function maskCLABE(clabe?: string | null): string | null {
           actor.isActive === false || actor.status !== "active") {
         return res.status(403).json({ message: "Acceso comercial no autorizado" });
       }
+      const memberships=await storage.getTenantMembersByUser(userId);
+      if(memberships.length && !memberships.some(m=>m.isActive&&(m.role==='owner'||(actor.role==='broker'&&m.canOriginate===true)))) return res.status(403).json({message:'Facultad de originación comercial no habilitada.'});
       const offers = await loadPublishedCommissionOffers();
       const master = actor.role === "broker" && actor.masterBrokerId
         ? await storage.getUser(actor.masterBrokerId) : null;
@@ -6249,6 +6251,7 @@ function brokerCommissionView(c:any, _userId:string) {
       const user = await storage.getUser(userId);
       const memberRoles = await storage.getTenantMembersByUser(userId);
       if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+      if (user?.role === 'broker' && memberRoles.length && !memberRoles.some(m=>m.isActive&&(m.role==='owner'||m.canOriginate===true))) return res.status(403).json({message:'El colaborador no tiene facultad de originación comercial activa.'});
 
       
       // Commercial origination check: collaborators with canOriginate: false cannot access commissions
@@ -6508,6 +6511,7 @@ function brokerCommissionView(c:any, _userId:string) {
       const user = await storage.getUser(userId);
       const memberRoles = await storage.getTenantMembersByUser(userId);
       if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+      if (user?.role === 'broker' && memberRoles.length && !memberRoles.some(m=>m.isActive&&(m.role==='owner'||m.canOriginate===true))) return res.status(403).json({message:'El colaborador no tiene facultad de originación comercial activa.'});
 
 
       // Commercial origination check: collaborators with canOriginate: false cannot access commissions
@@ -6555,6 +6559,7 @@ function brokerCommissionView(c:any, _userId:string) {
       const user = await storage.getUser(userId);
       const memberRoles = await storage.getTenantMembersByUser(userId);
       if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+      if (user?.role === 'broker' && memberRoles.length && !memberRoles.some(m=>m.isActive&&(m.role==='owner'||m.canOriginate===true))) return res.status(403).json({message:'El colaborador no tiene facultad de originación comercial activa.'});
 
 
       const activeMembership = req.tenantContext?.membership;
@@ -6795,6 +6800,7 @@ function brokerCommissionView(c:any, _userId:string) {
       const user = await storage.getUser(userId);
       const memberRoles = await storage.getTenantMembersByUser(userId);
       if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+      if (user?.role === 'broker' && memberRoles.length && !memberRoles.some(m=>m.isActive&&(m.role==='owner'||m.canOriginate===true))) return res.status(403).json({message:'El colaborador no tiene facultad de originación comercial activa.'});
 
       const commission = await storage.getCommission(id);
       if (!commission) return res.status(404).json({ message: "Comisión no encontrada." });
@@ -8408,6 +8414,7 @@ function brokerCommissionView(c:any, _userId:string) {
       const user = await storage.getUser(userId);
       const memberRoles = await storage.getTenantMembersByUser(userId);
       if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+      if (user?.role === 'broker' && memberRoles.length && !memberRoles.some(m=>m.isActive&&(m.role==='owner'||m.canOriginate===true))) return res.status(403).json({message:'El colaborador no tiene facultad de originación comercial activa.'});
 
       const commission = await storage.getCommission(id);
       if (!commission) return res.status(404).json({ message: "Comisión no encontrada." });

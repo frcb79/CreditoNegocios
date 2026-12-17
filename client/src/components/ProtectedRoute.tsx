@@ -78,7 +78,7 @@ function GuardedContent({
     if (requiredModule === "comisiones") {
       const userMemberships = (user as any)?.memberships || [];
       const isNonOriginatorOnly = userMemberships.length > 0 &&
-        userMemberships.every((m: any) => m.role === 'member' && m.canOriginate === false) &&
+        userMemberships.every((m: any) => !m.isActive || (m.role !== 'owner' && m.canOriginate !== true)) &&
         user.role !== 'super_admin' && user.role !== 'admin' && user.role !== 'master_broker';
       if (isNonOriginatorOnly) {
         isAuthorized = false;
@@ -88,7 +88,7 @@ function GuardedContent({
 
     if (isAuthorized) {
       const permissions = (user.permissions as any) || {};
-      const hasCustomModules = Array.isArray(permissions.modules) && permissions.modules.length > 0;
+      const hasCustomModules = Array.isArray(permissions.modules);
       const allowedModules = hasCustomModules
         ? permissions.modules
         : (DEFAULT_ROLE_MODULES[user.role] || DEFAULT_ROLE_MODULES.broker);
