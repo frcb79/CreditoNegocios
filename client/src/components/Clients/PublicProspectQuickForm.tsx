@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, ShieldCheck, Landmark } from "lucide-react";
+import { publicMinimumClientIntakeSchema } from "@shared/clientProfileValidation";
 import { buildQuickProspectProfile, type QuickProspectInput, type QuickFinancialInput } from "@shared/prospectQuickProfile";
 
 const YES_NO = [{value:"si",label:"Sí"},{value:"no",label:"No"}];
@@ -15,14 +16,14 @@ const BUREAU = [
   {value:"bueno-592-693",label:"Bueno (592–693)"},
   {value:"medio-524-591",label:"Medio (524–591)"},
   {value:"bajo-490-523",label:"Bajo (490–523)"},
-  {value:"malo-456-489",label:"Malo (456–489)"},
+  {value:"malo-456-489",label:"Malo (456–489)"},{value:"no-disponible",label:"No lo conozco"},
 ];
 const COMPANY_BUREAU = [
   {value:"alto-310-400",label:"Alto (310–400)"},
   {value:"bueno-250-309",label:"Bueno (250–309)"},
   {value:"medio-230-249",label:"Medio (230–249)"},
   {value:"bajo-220-229",label:"Bajo (220–229)"},
-  {value:"malo-100-219",label:"Malo (100–219)"},
+  {value:"malo-100-219",label:"Malo (100–219)"},{value:"no-disponible",label:"No lo conozco"},
 ];
 const GUARANTEES = [
   {value:"sin-garantia",label:"Sin garantía"},
@@ -52,6 +53,11 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
   const [businessName,setBusinessName] = useState(initial("businessName"));
   const [phone,setPhone] = useState(initial("phone"));
   const [email,setEmail] = useState(initial("email"));
+  const [identity,setIdentity]=useState<Record<string,string>>(()=>Object.fromEntries(["rfc","curp","industry","street","number","interior","postalCode","esMismaDireccionNegocio","calleNegocio","numeroNegocio","interiorNegocio","codigoPostalNegocio"].map(k=>[k,initial(k)])));
+  const [repDetails,setRepDetails]=useState<Record<string,string>>(()=>({...((initialProfile?.legalRepresentative as any)||{})}));
+  const [shareholder,setShareholder]=useState<Record<string,string>>(()=>({...((initialProfile?.profilingData as any)?.intakeShareholder||{})}));
+  const [sameShareholder,setSameShareholder]=useState(false);
+  const [incomePeriod,setIncomePeriod]=useState<"monthly"|"annual">("monthly");
   const [monthlyIncome,setMonthlyIncome] = useState(initial("ingresoMensualPromedio") ||
     initial("ingresoMensualPromedioComprobables") || initial("ingresoMensualPromedioComprobablesSinSat"));
   const [yearsInBusiness,setYearsInBusiness] = useState(initialProfile?.yearsInBusiness != null ?
@@ -75,9 +81,9 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
 
   function pick(key: keyof QuickFinancialInput, label: string, options: {value:string;label:string}[]) {
     return <div className="space-y-2" key={key}>
-      <Label>{label}</Label>
+      <Label>{label.replace(/ \*$/,"")} *</Label>
       <Select value={String(financial[key] || "")} onValueChange={value=>set(key,value)}>
-        <SelectTrigger data-testid={"public-profile-"+key}><SelectValue placeholder="Seleccionar / Por confirmar" /></SelectTrigger>
+        <SelectTrigger data-testid={"public-profile-"+key}><SelectValue placeholder="Seleccionar" /></SelectTrigger>
         <SelectContent>{options.map(option=><SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
       </Select>
     </div>;
@@ -98,12 +104,14 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
     if (!consentAccepted) {setError("Acepta el Aviso de Privacidad para enviar tu evaluación.");return;}
     try {
       const profile = buildQuickProspectProfile({
+        ...identity, incomePeriod, legalRepresentative:repDetails,shareholder:sameShareholder?{...shareholder,name:repDetails.name,rfc:repDetails.rfc,curp:repDetails.curp}:shareholder,
         type,firstName,lastName,businessName,phone,email,monthlyIncome,
         yearsInBusiness:business?yearsInBusiness:"",
         financial,
       });
+      const checked=publicMinimumClientIntakeSchema.safeParse(profile);if(!checked.success)throw new Error(checked.error.issues[0]?.message||"Completa el perfil");
       setLoading(true);
-      await onPublicSubmit(profile);
+      await onPublicSubmit(checked.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No fue posible enviar tus datos. Intenta de nuevo.");
     } finally { setLoading(false); }
@@ -111,7 +119,7 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
   return <Card className="border-blue-100 w-full shadow-sm rounded-2xl overflow-hidden" data-testid="public-prospect-quick-form">
     <CardHeader className="border-b bg-gradient-to-r from-blue-50 to-white py-6 px-5 sm:px-7">
       <CardTitle className="text-2xl text-blue-950">Completa tu información y perfil financiero</CardTitle>
-      <p className="text-sm text-slate-600">Necesitamos algunos datos para realizar tu evaluación preliminar. Puedes dejar pendientes los que no conozcas y completarlos después con tu asesor.</p>
+      <p className="text-sm text-slate-600">Completa los datos marcados y el perfil financiero para realizar tu evaluación preliminar. No es necesario adjuntar documentos.</p>
     </CardHeader>
     <CardContent className="pt-6 px-5 sm:px-7">
       <form onSubmit={event=>void submit(event)} className="space-y-7">
@@ -137,9 +145,9 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
             <div className="space-y-2"><Label htmlFor="quick-first">{company?"Nombre de contacto *":"Nombre(s) *"}</Label>
               <Input id="quick-first" value={firstName} onChange={e=>setFirstName(e.target.value)}
                 autoComplete="given-name" maxLength={100} required data-testid="input-first-name" /></div>
-            <div className="space-y-2"><Label htmlFor="quick-last">Apellidos</Label>
+            <div className="space-y-2"><Label htmlFor="quick-last">Apellidos *</Label>
               <Input id="quick-last" value={lastName} onChange={e=>setLastName(e.target.value)}
-                autoComplete="family-name" maxLength={150} data-testid="input-last-name" /></div>
+                autoComplete="family-name" maxLength={150} required data-testid="input-last-name" /></div>
             <div className="space-y-2"><Label htmlFor="quick-phone">WhatsApp / teléfono *</Label>
               <Input id="quick-phone" value={phone} onChange={e=>setPhone(e.target.value)}
                 autoComplete="tel" inputMode="tel" maxLength={25} required data-testid="input-phone" /></div>
@@ -147,17 +155,17 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
               <Input id="quick-email" type="email" value={email} onChange={e=>setEmail(e.target.value)}
                 autoComplete="email" maxLength={200} required data-testid="input-email" /></div>
             <div className="space-y-2">
-              <Label htmlFor="quick-income">{company?"Ventas promedio mensuales (MXN) *":"Ingresos mensuales promedio (MXN) *"}</Label>
+              <Label htmlFor="quick-income">{company||pfae?"Facturación promedio *":"Ingresos promedio *"}</Label><Select value={incomePeriod} onValueChange={v=>{setIncomePeriod(v as any);setMonthlyIncome("");}}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="monthly">Mensual (MXN)</SelectItem><SelectItem value="annual">Anual (MXN)</SelectItem></SelectContent></Select>
               <Input id="quick-income" inputMode="decimal" type="number" min={1} max={1000000000000}
                 step="0.01" value={monthlyIncome} onChange={e=>setMonthlyIncome(e.target.value)}
                 placeholder="Ej. 150000" required data-testid="quick-monthly-income" />
-              <p className="text-xs text-slate-600">Estimado mensual. Derivamos el rango anual automáticamente; no declaramos ingresos comprobados.</p>
+              <p className="text-xs text-slate-600">Importe declarado. Calculamos el equivalente mensual y el rango anual automáticamente.</p>
             </div>
             {business && <div className="space-y-2">
-              <Label htmlFor="quick-years">Años operando el negocio</Label>
+              <Label htmlFor="quick-years">Años operando el negocio *</Label>
               <Input id="quick-years" type="number" inputMode="numeric" min={0} max={150} step={1}
                 value={yearsInBusiness} onChange={e=>setYearsInBusiness(e.target.value)}
-                placeholder="Ej. 3" data-testid="quick-years-in-business" />
+                placeholder="Ej. 3" required data-testid="quick-years-in-business" />
             </div>}
             {company && <div className="space-y-2">
               <Label htmlFor="monthly-outgoings">Egresos mensuales promedio (MXN)</Label>
@@ -166,6 +174,11 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
                 placeholder="Estimado, si lo conoces" />
             </div>}
           </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[...(!noSat?[["rfc","RFC *"]]:[]),...(!company?[["curp","CURP *"]]:[]),...(business?[["industry","Giro o actividad *"]]:[])].map(([k,label])=><label key={k} className="text-sm space-y-1">{label}<Input value={identity[k]||""} required onChange={e=>setIdentity(p=>({...p,[k]:e.target.value}))}/></label>)}</div>
+          <h3 className="text-sm font-semibold">{company?"Domicilio operativo":"Domicilio personal"}</h3>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[["street","Calle *"],["number","Número exterior *"],["interior","Interior (opcional)"],["postalCode","Código postal *"]].map(([k,label])=><label key={k} className="text-sm space-y-1">{label}<Input required={k!=="interior"} value={identity[k]||""} onChange={e=>setIdentity(p=>({...p,[k]:e.target.value}))}/></label>)}</div>
+          {pfae&&<><label className="flex gap-2 text-sm"><input type="checkbox" checked={identity.esMismaDireccionNegocio==="si"} onChange={e=>setIdentity(p=>({...p,esMismaDireccionNegocio:e.target.checked?"si":"no"}))}/>Domicilio operativo igual al personal</label>{identity.esMismaDireccionNegocio!=="si"&&<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[["calleNegocio","Calle del negocio *"],["numeroNegocio","Número exterior *"],["interiorNegocio","Interior (opcional)"],["codigoPostalNegocio","Código postal operativo *"]].map(([k,label])=><label key={k} className="text-sm">{label}<Input required={k!=="interiorNegocio"} value={identity[k]||""} onChange={e=>setIdentity(p=>({...p,[k]:e.target.value}))}/></label>)}</div>}</>}
+          {company&&<><h3 className="text-sm font-semibold">Representante legal</h3><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[["name","Nombre completo *"],["rfc","RFC *"],["curp","CURP *"],["street","Calle del domicilio personal *"],["number","Número exterior *"],["interior","Interior (opcional)"],["postalCode","Código postal *"]].map(([k,label])=><label key={k} className="text-sm">{label}<Input required={k!=="interior"} value={repDetails[k]||""} onChange={e=>setRepDetails(p=>({...p,[k]:e.target.value}))}/></label>)}</div><h3 className="text-sm font-semibold">Accionista principal</h3><label className="flex gap-2 text-sm"><input type="checkbox" checked={sameShareholder} onChange={e=>setSameShareholder(e.target.checked)}/>Es el representante legal</label><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[...(!sameShareholder?[["name","Nombre completo *"],["rfc","RFC *"],["curp","CURP *"]]:[]),["percentage","Participación accionaria (%) *"]].map(([k,label])=><label key={k} className="text-sm">{label}<Input required value={shareholder[k]||""} onChange={e=>setShareholder(p=>({...p,[k]:e.target.value}))}/></label>)}</div></>}
         </div>
 
         <section className="space-y-5 rounded-xl border border-blue-100 bg-blue-50/20 p-4 sm:p-6" aria-label="Información financiera y perfilamiento" data-testid="public-profile-financial">

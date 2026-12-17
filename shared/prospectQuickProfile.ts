@@ -40,6 +40,9 @@ export type QuickProspectInput = {
   phone: string;
   email: string;
   rfc?: string;
+  curp?:string; industry?:string; street?:string; number?:string; interior?:string; postalCode?:string;
+  esMismaDireccionNegocio?:string; calleNegocio?:string; numeroNegocio?:string; interiorNegocio?:string; codigoPostalNegocio?:string;
+  legalRepresentative?:Record<string,string>; shareholder?:Record<string,string>; incomePeriod?:"monthly"|"annual";
   monthlyIncome: string;
   yearsInBusiness: string;
   financial?: QuickFinancialInput;
@@ -71,7 +74,7 @@ function appendIfValue(record: Record<string, unknown>, key: string, value: unkn
 
 export function buildQuickProspectProfile(input: QuickProspectInput) {
   const rawIncome = input.monthlyIncome.trim().replace(/[$,\s]/g, "");
-  const monthly = /^\d+(?:\.\d{1,2})?$/.test(rawIncome) ? Number(rawIncome) : NaN;
+  const monthly = /^\d+(?:\.\d{1,2})?$/.test(rawIncome) ? Number((Number(rawIncome)/(input.incomePeriod==="annual"?12:1)).toFixed(2)) : NaN;
   if (!Number.isFinite(monthly) || monthly <= 0 || monthly > 1000000000000)
     throw new Error("Indica tus ingresos mensuales aproximados en MXN.");
   const yearsText = input.yearsInBusiness.trim();
@@ -87,6 +90,8 @@ export function buildQuickProspectProfile(input: QuickProspectInput) {
     ...(input.type === "persona_moral" ? { businessName: input.businessName.trim() } : {}),
     phone: input.phone.trim(),
     ...(optional(input.email) ? { email: input.email.trim() } : {}),
+    ...Object.fromEntries(["curp","industry","street","number","interior","postalCode","esMismaDireccionNegocio","calleNegocio","numeroNegocio","interiorNegocio","codigoPostalNegocio"].filter(k=>optional((input as any)[k])).map(k=>[k,optional((input as any)[k])])),
+    ...(input.type==="persona_moral"?{legalRepresentative:input.legalRepresentative,profilingData:{intakeShareholder:input.shareholder}}:{}),
     ...(optional(input.rfc) ? { rfc: input.rfc!.trim().toUpperCase() } : {}),
     ...(annualBand ? { ingresoAnual: annualBand } : {}),
     ...(yearsText && input.type !== "fisica" ? { yearsInBusiness: Number(yearsText) } : {}),
