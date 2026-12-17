@@ -6232,9 +6232,9 @@ function maskCLABE(clabe?: string | null): string | null {
   });
 
 // A broker is entitled to their own economic participation, not the network's gross or settlement evidence.
-function brokerCommissionView(c:any, userId:string) {
+function brokerCommissionView(c:any, _userId:string) {
   const share=c.economics?.brokerShare ?? c.brokerShare ?? (c.masterBrokerId ? 0 : c.amount);
-  const copy={...c,amount:share,brokerShare:share,payoutAmount:share};
+  const copy:any={...c,amount:share,brokerShare:share,payoutAmount:share};
   for(const k of ["masterBrokerShare","appShare","frozenAmount","clabe","bankName","accountHolder","trackingKey","idempotencyKey","providerResponse","notes","paidBy","approvedBy","effectiveBankAccount","effectiveBeneficiary","masterBroker","historicalBeneficiaries","auditLogs","hasFrozenDiscrepancy","frozenDiscrepancyReason"]) delete copy[k];
   if(copy.rates)copy.rates={broker:copy.rates.broker};
   if(copy.shares)copy.shares={brokerShare:share};
@@ -6247,6 +6247,9 @@ function brokerCommissionView(c:any, userId:string) {
     try {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
+      const memberRoles = await storage.getTenantMembersByUser(userId);
+      if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+
       
       // Commercial origination check: collaborators with canOriginate: false cannot access commissions
       const activeMembership = req.tenantContext?.membership;
@@ -6503,6 +6506,9 @@ function brokerCommissionView(c:any, userId:string) {
     try {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
+      const memberRoles = await storage.getTenantMembersByUser(userId);
+      if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+
 
       // Commercial origination check: collaborators with canOriginate: false cannot access commissions
       const activeMembership = req.tenantContext?.membership;
@@ -6547,6 +6553,9 @@ function brokerCommissionView(c:any, userId:string) {
       const { id } = req.params;
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
+      const memberRoles = await storage.getTenantMembersByUser(userId);
+      if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+
 
       const activeMembership = req.tenantContext?.membership;
       if (activeMembership && activeMembership.canOriginate === false && activeMembership.role !== 'owner' && user?.role !== 'super_admin' && user?.role !== 'admin') {
@@ -6784,6 +6793,9 @@ function brokerCommissionView(c:any, userId:string) {
       const { id } = req.params;
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
+      const memberRoles = await storage.getTenantMembersByUser(userId);
+      if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+
       const commission = await storage.getCommission(id);
       if (!commission) return res.status(404).json({ message: "Comisión no encontrada." });
 
@@ -8394,6 +8406,9 @@ function brokerCommissionView(c:any, userId:string) {
       const { id } = req.params;
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
+      const memberRoles = await storage.getTenantMembersByUser(userId);
+      if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+
       const commission = await storage.getCommission(id);
       if (!commission) return res.status(404).json({ message: "Comisión no encontrada." });
 
@@ -9560,6 +9575,7 @@ function brokerCommissionView(c:any, userId:string) {
       }
 
       const data = updateTenantMemberSchema.parse(req.body);
+      if (tenant.type !== 'platform' && targetMember.role !== 'owner' && data.role === 'owner') return res.status(400).json({message:'Para cambiar el titular comercial utiliza el procedimiento de Super Admin; no se permite promover un colaborador desde este formulario.'});
 
       // Validate permissions & prevent privilege escalation
       if (data.permissions !== undefined || data.canOriginate !== undefined) {

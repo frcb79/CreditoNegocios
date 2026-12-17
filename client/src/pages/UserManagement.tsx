@@ -326,6 +326,7 @@ export default function UserManagement() {
   const [networkTransitionUser, setNetworkTransitionUser] = useState<User | null>(null);
   const [networkHistoryUser, setNetworkHistoryUser] = useState<User | null>(null);
   const [dossierUser, setDossierUser] = useState<User | null>(null);
+  const [dossierTab,setDossierTab]=useState("resumen");
   const [legalEvidenceUser, setLegalEvidenceUser] = useState<User | null>(null);
   const [legalStatusFilter, setLegalStatusFilter] = useState("all");
   const [globalFilters, setGlobalFilters] = useState(defaultDirectoryFilters);
@@ -663,7 +664,7 @@ export default function UserManagement() {
     const requested = new URLSearchParams(search).get("dossier");
     if (!requested) return;
     const found=legacyUsers.find(u=>u.id===requested && (u.role==="broker" || u.role==="master_broker"));
-    if(found){setDossierUser(found);navigate("/admin/usuarios?tab=global",{replace:true});}
+    if(found){setDossierTab(new URLSearchParams(search).get("section")==="documentos"?"documentos":"resumen");setDossierUser(found);navigate("/admin/usuarios?tab=global",{replace:true});}
   },[isSuperAdmin,legacyUsers,search,navigate]);
   type LegalOverviewRow = {
     userId: string;
@@ -1975,7 +1976,7 @@ export default function UserManagement() {
                         <td className="py-3 px-6 text-right">
                           <div className="flex items-center justify-end gap-1">
                             {isSuperAdmin && (u.role === "broker" || u.role === "master_broker") && (
-                              <><Button variant="outline" size="sm" onClick={() => setDossierUser(u)} className="h-8 text-xs" data-testid={`button-admin-dossier-${u.id}`}>Ver expediente</Button>
+                              <><Button variant="outline" size="sm" onClick={() => {setDossierTab("resumen");setDossierUser(u);}} className="h-8 text-xs" data-testid={`button-admin-dossier-${u.id}`}>Ver expediente</Button>
                               <Button variant="ghost" size="sm" onClick={() => setLegalEvidenceUser(u)}
                                 className="h-8 text-xs" title="Consultar convenio, firma OTP, versiones y comprobante"
                                 data-testid={`button-admin-legal-${u.id}`}>
@@ -3946,7 +3947,7 @@ export default function UserManagement() {
         </Dialog>
       )}
 
-      {isSuperAdmin && <SuperAdminBrokerDossierDialog key={dossierUser?.id || "dossier-closed"} user={dossierUser} allUsers={legacyUsers || []} onClose={() => setDossierUser(null)} />}
+      {isSuperAdmin && <SuperAdminBrokerDossierDialog key={dossierUser?.id || "dossier-closed"} user={dossierUser} initialTab={dossierTab} allUsers={legacyUsers || []} onClose={() => setDossierUser(null)} />}
       {isSuperAdmin && <SuperAdminLegalEvidenceDialog key={legalEvidenceUser?.id || "closed"}
         user={legalEvidenceUser} onClose={() => setLegalEvidenceUser(null)} />}
       <Dialog open={Boolean(networkHistoryUser)} onOpenChange={(open) => { if (!open) setNetworkHistoryUser(null); }}>
