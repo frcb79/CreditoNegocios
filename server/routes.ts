@@ -4073,7 +4073,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         createdBy: userId,
       });
       if(!validation.success)return res.status(400).json({code:"MINIMUM_CLIENT_PROFILE_REQUIRED",message:validation.error.issues[0]?.message,issues:validation.error.issues});
-      const clientData=validation.data;
+      const clientData=updatedInsertClientSchema.parse(validation.data);
       const config = await commercialConfigService.getConfig();
       const client = await storage.createClient(clientData, {
         initialRelationshipValidityDays: config.activeRelationshipValidityDays,

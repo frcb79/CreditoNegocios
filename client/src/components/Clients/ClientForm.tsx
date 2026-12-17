@@ -1,4 +1,4 @@
-import { clientProfileFormSchema as formSchema, newClientIntakeSchema, profileForPublicSubmission } from "@shared/clientProfileValidation";
+import { clientProfileFormSchema as formSchema, clientProfileBaseSchema, newClientIntakeSchema, profileForPublicSubmission } from "@shared/clientProfileValidation";
 import { useState } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -23,12 +23,13 @@ interface ClientFormProps {
   client?: any;
   onSuccess?: () => void;
   onPublicSubmit?: (profile: Record<string, unknown>) => Promise<void>;
+  onNewClientSubmit?: (profile: Record<string, unknown>) => Promise<void>;
   submitLabel?: string;
   initialSection?: "datos-basicos" | "perfilamiento";
 }
 
 
-export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLabel, initialSection = "datos-basicos" }: ClientFormProps) {
+export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewClientSubmit, submitLabel, initialSection = "datos-basicos" }: ClientFormProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [clientType, setClientType] = useState<"persona_moral" | "fisica_empresarial" | "fisica" | "sin_sat">(client?.type || "fisica");
@@ -78,7 +79,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
 
   const form = useForm<InsertClient>({
     shouldUnregister: false,
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(client?.id&&!onPublicSubmit ? formSchema : clientProfileBaseSchema),
     defaultValues: {
       type: clientType,
       businessName: client?.businessName || "",
@@ -211,7 +212,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
   });
 
   const publicMutation = useMutation({
-    mutationFn: async (data: Record<string, unknown>) => onPublicSubmit!(data),
+    mutationFn: async (data: Record<string, unknown>) => (onNewClientSubmit||onPublicSubmit)!(data),
     onError: (error: Error) => toast({title: "No se pudo enviar el perfil", description: error.message, variant: "destructive"}),
   });
 
@@ -237,7 +238,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
         email: clientRepresentativeEmail.trim().toLowerCase(),
       } : data.legalRepresentative,
       profilingData: {...(data.profilingData as any||{}),...(clientType==="persona_moral"?{intakeShareholder:sameShareholder?{...shareholder,name:clientRepresentativeName.trim(),rfc:repDetails.rfc,curp:repDetails.curp}:shareholder}:{})},
-      creditosVigentesDetalles: (data.creditosVigentes === "si" && cleanedCredits.length > 0) ? cleanedCredits : [],
+      creditosVigentesDetalles: data.creditosVigentes === "si" ? cleanedCredits : (client?.id ? (client.creditosVigentesDetalles||[]) : []),
       type: clientType,
     };
 
@@ -245,7 +246,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
       const checked=newClientIntakeSchema.safeParse(submitData);
       if(!checked.success){setOpenSections(["datos-basicos","perfilamiento"]);setFinancialSection("all");for(const issue of checked.error.issues)form.setError(issue.path[0] as any,{type:"required",message:issue.message});toast({title:"Completa los campos obligatorios",description:checked.error.issues[0]?.message,variant:"destructive"});return;}
     }
-    if (onPublicSubmit) {
+    if (onPublicSubmit || onNewClientSubmit) {
       publicMutation.mutate(profileForPublicSubmission(submitData));
     } else if (client) {
       updateMutation.mutate(submitData);
@@ -275,7 +276,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
           <form onSubmit={form.handleSubmit(onSubmit, () => {
             setOpenSections(["datos-basicos", "perfilamiento"]);
             setFinancialSection("all");
-            toast({ title: "Revisa los campos señalados", description: "Completa solo los detalles condicionados por tus respuestas.", variant: "destructive" });
+            toast({ title: "Revisa los campos señalados", description: "Completa los campos señalados según el perfil.", variant: "destructive" });
           })} className="space-y-6">
             {!onPublicSubmit && <nav id="profile-step-navigation" aria-label="Secciones del perfil" className="sticky top-0 z-10 grid grid-cols-2 gap-1 bg-background border rounded-lg p-1 shadow-sm">
               <Button type="button" aria-pressed={openSections.includes("datos-basicos")} variant={openSections.includes("datos-basicos")?"default":"ghost"} onClick={()=>goSection("datos-basicos")} data-testid="advanced-tab-contact" className="min-h-11 whitespace-normal text-xs sm:text-sm">Contacto / negocio</Button>
@@ -524,6 +525,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                 </TabsContent>
                 
                 <TabsContent value="sin_sat" className="space-y-4">
+                  <FormField control={form.control} name="yearsInBusiness" render={({field})=><FormItem><FormLabel>Antigüedad del negocio (años) *</FormLabel><FormControl><Input type="number" min={0} max={150} value={field.value??""} onChange={e=>field.onChange(e.target.value===""?undefined:Number(e.target.value))}/></FormControl><FormMessage/></FormItem>}/>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <FormField
                       control={form.control}
@@ -3127,6 +3129,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                     <SelectContent>
                                       <SelectItem value="positiva">Positiva</SelectItem>
                                       <SelectItem value="negativa">Negativa</SelectItem>
+                                      <SelectItem value="no-disponible">No la conozco</SelectItem>
                                     </SelectContent>
                                   </Select>
                                   <FormMessage />
@@ -3749,6 +3752,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                     <SelectContent>
                                       <SelectItem value="positiva">Positiva</SelectItem>
                                       <SelectItem value="negativa">Negativa</SelectItem>
+                                      <SelectItem value="no-disponible">No la conozco</SelectItem>
                                     </SelectContent>
                                   </Select>
                                   <FormMessage />
@@ -4024,7 +4028,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
               <div className="cn-form-actions sticky bottom-0 z-10 rounded-t-lg px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] space-y-2" data-testid="profile-form-actions">
                 <div className="flex items-center justify-between gap-2">
                   <Button type="button" variant="ghost" className="h-9 px-2 text-xs text-muted-foreground" disabled={isLoading} onClick={()=>onSuccess?.()} data-testid="button-cancel">Salir sin cambios</Button>
-                  {hasNext && <Button type="submit" variant="outline" className="h-9 px-2 text-xs" disabled={isLoading} data-testid="button-submit-client">{isLoading ? "Guardando..." : "Guardar y salir"}</Button>}
+                  {hasNext && client?.id && <Button type="submit" variant="outline" className="h-9 px-2 text-xs" disabled={isLoading} data-testid="button-submit-client">{isLoading ? "Guardando..." : "Guardar y salir"}</Button>}
                 </div>
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2" data-testid="profile-step-actions">
                   <Button type="button" variant="outline" className="h-11 min-w-0 px-2" disabled={isLoading||!inFinancial} data-testid="profile-previous" onClick={()=>financialIndex>0 ? goSection("perfilamiento",financialSections[financialIndex-1].id) : goSection("datos-basicos")}>Anterior</Button>

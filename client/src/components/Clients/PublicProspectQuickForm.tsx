@@ -71,6 +71,9 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
     guarantor: initial("avalObligadoSolidario") || initial("tieneAvalObligadoSolidarioFisica") ||
       initial("tieneAvalObligadoSolidarioSinSat"),
     existingCredits: initial("creditosVigentes"),
+    governmentSales:initial("participacionVentasGobierno"),terminalSales:initial("ventasTerminalBancaria"),satConnection:initial("satCiec"),financialStatements:initial("estadosFinancieros"),complianceOpinion:initial("opinionCumplimiento"),opinionDetails:initial("opinionDetalles"),hasBureauHistory:initial("buroPersonaFisicaSinSat"),monthlyOutgoings:initial("egresoMensualPromedio"),arrearsDetails:initial("atrasosDetalles")||initial("atrasosDeudasBuroDetalles")||initial("atrasosDeudasBuroDetallesSinSat"),
+    hasGuarantee:(initial("garantia")||initial("cuentaConGarantiaFisica")||initial("cuentaConGarantiaSinSat"))?(initial("garantia")||initial("cuentaConGarantiaFisica")||initial("cuentaConGarantiaSinSat"))==="sin-garantia"?"no":"si":undefined,
+    guaranteeAsset:((initialProfile?.garantiaDetalles||initialProfile?.garantiaFisicaDetalles||initialProfile?.garantiaSinSatDetalles) as any)?.tipo,
   }));
   const [error,setError] = useState("");
   const [loading,setLoading] = useState(false);
@@ -174,7 +177,7 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
                 placeholder="Estimado, si lo conoces" />
             </div>}
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[...(!noSat?[["rfc","RFC *"]]:[]),...(!company?[["curp","CURP *"]]:[]),...(business?[["industry","Giro o actividad *"]]:[])].map(([k,label])=><label key={k} className="text-sm space-y-1">{label}<Input value={identity[k]||""} required onChange={e=>setIdentity(p=>({...p,[k]:e.target.value}))}/></label>)}</div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[...(!noSat?[["rfc","RFC *"]]:[]),...(!company&&!noSat?[["curp","CURP *"]]:[]),...(business?[["industry","Giro o actividad *"]]:[])].map(([k,label])=><label key={k} className="text-sm space-y-1">{label}<Input value={identity[k]||""} required onChange={e=>setIdentity(p=>({...p,[k]:e.target.value}))}/></label>)}</div>
           <h3 className="text-sm font-semibold">{company?"Domicilio operativo":"Domicilio personal"}</h3>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[["street","Calle *"],["number","Número exterior *"],["interior","Interior (opcional)"],["postalCode","Código postal *"]].map(([k,label])=><label key={k} className="text-sm space-y-1">{label}<Input required={k!=="interior"} value={identity[k]||""} onChange={e=>setIdentity(p=>({...p,[k]:e.target.value}))}/></label>)}</div>
           {pfae&&<><label className="flex gap-2 text-sm"><input type="checkbox" checked={identity.esMismaDireccionNegocio==="si"} onChange={e=>setIdentity(p=>({...p,esMismaDireccionNegocio:e.target.checked?"si":"no"}))}/>Domicilio operativo igual al personal</label>{identity.esMismaDireccionNegocio!=="si"&&<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[["calleNegocio","Calle del negocio *"],["numeroNegocio","Número exterior *"],["interiorNegocio","Interior (opcional)"],["codigoPostalNegocio","Código postal operativo *"]].map(([k,label])=><label key={k} className="text-sm">{label}<Input required={k!=="interiorNegocio"} value={identity[k]||""} onChange={e=>setIdentity(p=>({...p,[k]:e.target.value}))}/></label>)}</div>}</>}
@@ -184,7 +187,7 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
         <section className="space-y-5 rounded-xl border border-blue-100 bg-blue-50/20 p-4 sm:p-6" aria-label="Información financiera y perfilamiento" data-testid="public-profile-financial">
           <div className="flex items-start gap-3"><Landmark className="h-6 w-6 text-blue-800 shrink-0" />
             <div><h3 className="text-lg font-bold text-slate-950">Perfilamiento para encontrar alternativas</h3>
-              <p className="text-sm text-slate-600">Estos criterios ayudan a identificar productos compatibles. Responde lo que sepas; no se consultará Buró ni SAT en esta etapa.</p></div>
+              <p className="text-sm text-slate-600">Estos criterios ayudan a identificar productos compatibles. Selecciona las respuestas correspondientes. No se consultará Buró ni SAT en esta etapa.</p></div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {(type==="fisica" || pfae) && pick("creditBureau","Calificación aproximada en Buró (si la conoces)",BUREAU)}
@@ -220,7 +223,7 @@ export default function PublicProspectQuickForm({ initialProfile, onPublicSubmit
         </section>
         <div className="flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50/50 px-3 py-3 text-xs text-slate-700">
           <ShieldCheck className="h-4 w-4 shrink-0 text-blue-800" />
-          En esta etapa no es necesario compartir más información ni documentación. Si tu evaluación preliminar avanza favorablemente, tu asesor podrá solicitar información adicional más adelante.
+          En esta etapa no es necesario adjuntar documentos. Si tu evaluación preliminar avanza favorablemente, tu asesor podrá solicitar información adicional más adelante.
         </div>
         {onConsentChange && <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-4">
           <label className="flex gap-3 items-start text-sm text-slate-700">

@@ -90,11 +90,11 @@ export function buildQuickProspectProfile(input: QuickProspectInput) {
     ...(input.type === "persona_moral" ? { businessName: input.businessName.trim() } : {}),
     phone: input.phone.trim(),
     ...(optional(input.email) ? { email: input.email.trim() } : {}),
-    ...Object.fromEntries(["curp","industry","street","number","interior","postalCode","esMismaDireccionNegocio","calleNegocio","numeroNegocio","interiorNegocio","codigoPostalNegocio"].filter(k=>optional((input as any)[k])).map(k=>[k,optional((input as any)[k])])),
+    ...Object.fromEntries(["industry","street","number","interior","postalCode",...(input.type==="persona_moral"?[]:["curp"]),...(input.type==="fisica_empresarial"?["esMismaDireccionNegocio",...(input.esMismaDireccionNegocio==="si"?[]:["calleNegocio","numeroNegocio","interiorNegocio","codigoPostalNegocio"])]:[])].filter(k=>optional((input as any)[k])).map(k=>[k,optional((input as any)[k])])),
     ...(input.type==="persona_moral"?{legalRepresentative:input.legalRepresentative,profilingData:{intakeShareholder:input.shareholder}}:{}),
-    ...(optional(input.rfc) ? { rfc: input.rfc!.trim().toUpperCase() } : {}),
+    ...(input.type!=="sin_sat"&&optional(input.rfc) ? { rfc: input.rfc!.trim().toUpperCase() } : {}),
     ...(annualBand ? { ingresoAnual: annualBand } : {}),
-    ...(yearsText && input.type !== "fisica" ? { yearsInBusiness: Number(yearsText) } : {}),
+    ...(yearsText !== "" && input.type !== "fisica" ? { yearsInBusiness: Number(yearsText) } : {}),
   };
   const f = input.financial || {};
   const pf = input.type === "fisica";

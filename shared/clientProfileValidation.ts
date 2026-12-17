@@ -65,7 +65,7 @@ export function validateMinimumClientIntake(data:any,ctx:z.RefinementCtx) {
  if(pm)requireText("businessName","Razón social");
  if(!pm){requireText("firstName","Nombre");requireText("lastName","Apellidos");}
  if(!noSat&&!rfc(data.rfc,pm))add("rfc","Captura el RFC con homoclave");
- if(!pm&&!curp(data.curp))add("curp","Captura la CURP de 18 caracteres");
+ if(!pm&&!noSat&&!curp(data.curp))add("curp","Captura la CURP de 18 caracteres");
  if(!data.email||!z.string().email().safeParse(data.email.trim()).success)add("email","Captura un correo válido");
  if(!/^\d{10,15}$/.test(String(data.phone||"").replace(/\D/g,"")))add("phone","Captura un teléfono de 10 a 15 dígitos");
  if(!pf){requireText("industry","Giro o actividad");if(!Number.isInteger(data.yearsInBusiness)||data.yearsInBusiness<0||data.yearsInBusiness>150)add("yearsInBusiness","Indica los años de actividad");}
@@ -92,10 +92,10 @@ export function validateMinimumClientIntake(data:any,ctx:z.RefinementCtx) {
  if(pm)requireText("buroAccionistaPrincipal","Buró del accionista principal");
  answer(pm?"atrasosDeudas":noSat?"atrasosDeudasBuroSinSat":"atrasosDeudasBuro","antecedentes de atrasos");
  const g=pf?"cuentaConGarantiaFisica":noSat?"cuentaConGarantiaSinSat":"garantia";
- requireText(g,"Disponibilidad de garantía");
- if(data[g]&&data[g]!=="sin-garantia"&&data[g]!=="no-disponible"){
+ if(!["sin-garantia","hipotecaria","prendaria","otros"].includes(data[g]))add(g,"Selecciona si cuentas con garantía");
+ if(data[g]&&data[g]!=="sin-garantia"){
    const detail=data[pf?"garantiaFisicaDetalles":noSat?"garantiaSinSatDetalles":"garantiaDetalles"]||{};
-   if(!filled(detail.tipo)&&!filled(detail.tipoInmueble)&&!["hipotecaria","prendaria","otros"].includes(data[g]))add(g,"Indica el tipo de garantía");
+   if(!filled(detail.tipo)&&!filled(detail.tipoInmueble))add(g,"Indica el tipo de garantía");
  }
  answer(pf?"tieneAvalObligadoSolidarioFisica":noSat?"tieneAvalObligadoSolidarioSinSat":"avalObligadoSolidario","aval u obligado solidario");
  if(pm||pfae){
