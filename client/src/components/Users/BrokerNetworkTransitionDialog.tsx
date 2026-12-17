@@ -26,7 +26,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { AlertTriangle, ArrowRightLeft, Crown, Loader2, ShieldCheck } from "lucide-react";
 
-type TransitionAction = "assign_master" | "assign_platform" | "promote_master";
+type TransitionAction = "assign_master" | "assign_platform" | "promote_master" | "correct_collaborator";
 
 type MasterOption = {
   id: string;
@@ -39,6 +39,9 @@ type MasterOption = {
 };
 
 type TransitionContext = {
+  correctionOnly?:boolean;
+  correctionMasterId?:string;
+  correctionMemberActive?:boolean;
   broker: {
     id: string;
     email?: string | null;
@@ -85,6 +88,7 @@ function masterLabel(master?: MasterOption | null) {
 }
 
 function actionLabel(action: string) {
+  if(action==="broker_collaborator_role_corrected")return "Rol de colaborador corregido";
   if (action === "broker_promoted_to_master") return "Convertido a Master Broker";
   if (action === "broker_assigned_to_platform") return "Movido a Crédito Negocios";
   if (action === "broker_assigned_to_master") return "Asignado a Master Broker";
@@ -117,13 +121,14 @@ export default function BrokerNetworkTransitionDialog({
 
   useEffect(() => {
     if (!open) return;
-    setAction("assign_master");
+    setAction(broker?.role==="master_broker"?"correct_collaborator":"assign_master");
     setTargetMasterBrokerId("");
     setReason("");
     setReactivate(false);
   }, [open, broker?.id]);
 
   const context = contextQuery.data;
+  useEffect(()=>{if(open&&context?.correctionOnly){setAction("correct_collaborator");setTargetMasterBrokerId(context.correctionMasterId||"");setReactivate(false);}},[open,context?.correctionOnly,context?.correctionMasterId]);
   const needsReactivation =
     context?.broker?.status !== "active" || context?.broker?.isActive === false;
 
@@ -137,9 +142,9 @@ export default function BrokerNetworkTransitionDialog({
       const response = await apiRequest("POST", "/api/admin/broker-network/transition", {
         brokerId: broker!.id,
         action,
-        targetMasterBrokerId: action === "assign_master" ? targetMasterBrokerId : undefined,
+        targetMasterBrokerId: action === "correct_collaborator" ? context?.correctionMasterId : action === "assign_master" ? targetMasterBrokerId : undefined,
         reason: reason.trim(),
-        reactivate: action === "promote_master" ? true : reactivate,
+        reactivate: action === "correct_collaborator" ? false : action === "promote_master" ? true : reactivate,
       });
       return response.json();
     },
@@ -170,11 +175,11 @@ export default function BrokerNetworkTransitionDialog({
   const canSubmit =
     Boolean(broker?.id) &&
     reason.trim().length >= 3 &&
-    (action !== "assign_master" || Boolean(targetMasterBrokerId)) &&
+    (context?.correctionOnly ? action==="correct_collaborator"&&Boolean(context.correctionMasterId) : action!=="correct_collaborator"&&(action!=="assign_master"||Boolean(targetMasterBrokerId))) &&
     !transitionMutation.isPending;
 
   const destination =
-    action === "promote_master"
+    action === "correct_collaborator" ? masterLabel(context?.currentMaster) : action === "promote_master"
       ? "Nueva organización Master Broker"
       : action === "assign_platform"
         ? "Crédito Negocios · Red directa"
@@ -230,7 +235,7 @@ export default function BrokerNetworkTransitionDialog({
               </div>
             </div>
 
-            <div className="space-y-2">
+            {context.correctionOnly ? <Alert><ShieldCheck className="h-4 w-4"/><AlertTitle>Corregir a Broker colaborador</AlertTitle><AlertDescription>El usuario ya pertenece a esta organización. Se corregirá su rol y su afiliación sin crear otra organización. {context.correctionMemberActive?"Se habilitará su facultad de originación comercial, sujeta a formalización.":"La membresía seguirá inhabilitada."} No se reactivarán cuentas. Se cerrarán sus sesiones para actualizar permisos.</AlertDescription></Alert> : <div className="space-y-2">
               <Label>Movimiento</Label>
               <Select value={action} onValueChange={(value) => setAction(value as TransitionAction)}>
                 <SelectTrigger data-testid="select-network-transition-action">
@@ -242,7 +247,7 @@ export default function BrokerNetworkTransitionDialog({
                   <SelectItem value="promote_master">Convertir en Master Broker</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </div>}
 
             {action === "assign_master" && (
               <div className="space-y-2">
@@ -268,7 +273,7 @@ export default function BrokerNetworkTransitionDialog({
               <span className="font-semibold">{destination}</span>
             </div>
 
-            {needsReactivation && (
+            {!context.correctionOnly && needsReactivation && (
               <label className="flex items-start gap-3 rounded-lg border p-3 cursor-pointer">
                 <Checkbox
                   checked={reactivate}
@@ -357,7 +362,7 @@ export default function BrokerNetworkTransitionDialog({
             data-testid="button-confirm-network-transition"
           >
             {transitionMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-            {action === "promote_master" ? "Convertir en Master" : "Aplicar movimiento"}
+            {action === "correct_collaborator" ? "Corregir a Broker" : action === "promote_master" ? "Convertir en Master" : "Aplicar movimiento"}
           </Button>
         </DialogFooter>
       </DialogContent>

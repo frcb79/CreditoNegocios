@@ -1994,7 +1994,7 @@ export default function UserManagement() {
                                 <Eye className="h-3.5 w-3.5 mr-1" /> Historial
                               </Button>
                             )}
-                            {isSuperAdmin && u.role === 'broker' && (
+                            {isSuperAdmin && (u.role === 'broker'||u.role==='master_broker') && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -2004,7 +2004,7 @@ export default function UserManagement() {
                                 data-testid={`button-network-transition-${u.id}`}
                               >
                                 <ArrowRightLeft className="h-3.5 w-3.5 mr-1" />
-                                Cambiar afiliación
+                                {u.role==='master_broker'?'Corregir rol / afiliación':'Cambiar afiliación'}
                               </Button>
                             )}
                             {isSuperAdmin && (
