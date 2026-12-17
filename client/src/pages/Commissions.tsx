@@ -87,7 +87,7 @@ const commissionLabel = (value: string | null | undefined) => {
 
 export default function Commissions() {
   const { user } = useAuth();
-  const canProcessPayments = user?.role === 'admin' || user?.role === 'super_admin';
+  const canProcessPayments = user?.role === 'super_admin';
   const isSuperAdmin = user?.role === 'admin' || user?.role === 'super_admin';
   const showInternalEconomics = user?.role === 'super_admin';
   const isMasterBrokerRole = user?.role === 'master_broker';
@@ -124,6 +124,7 @@ export default function Commissions() {
   const [cancellingCommission, setCancellingCommission] = useState<any | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [manualPaidCommission, setManualPaidCommission] = useState<any | null>(null);
+  const payoutCheck=useQuery<{canPayout:boolean;missingRequirements?:string[]}>({queryKey:["/api/commissions",manualPaidCommission?.id,"payout-validation"],enabled:showInternalEconomics&&Boolean(manualPaidCommission?.id),queryFn:async()=>(await apiRequest("GET",`/api/commissions/${encodeURIComponent(manualPaidCommission.id)}/payout-validation`)).json()});
   const [manualPaidNotes, setManualPaidNotes] = useState("");
   const [manualPaidReference, setManualPaidReference] = useState("");
   const [manualPaidProof, setManualPaidProof] = useState<File|null>(null);
@@ -2121,6 +2122,7 @@ export default function Commissions() {
                   Beneficiario: {manualPaidCommission?.effectiveBeneficiary?.name || manualPaidCommission?.broker?.firstName || 'Broker'}
                 </p>
               </div>
+              {showInternalEconomics&&payoutCheck.data&&!payoutCheck.data.canPayout&&<div role="alert" className="rounded border border-amber-300 bg-amber-50 p-3 text-amber-950"><p className="font-semibold">Requisitos pendientes de aprobación</p>{payoutCheck.data.missingRequirements?.map((r,i)=><p key={i}>{r}</p>)}<Button variant="outline" size="sm" className="mt-2" onClick={()=>setLocation(`/admin/usuarios?tab=global&dossier=${encodeURIComponent(manualPaidCommission?.effectiveBeneficiary?.id||manualPaidCommission?.masterBrokerId||manualPaidCommission?.brokerId)}&section=documentos`)}>Revisar expediente del beneficiario</Button></div>}
               <div>
                 <label className="block font-semibold text-gray-700 mb-1">
                   Justificación / Notas Operativas (Obligatorio)
@@ -2157,7 +2159,7 @@ export default function Commissions() {
                 <Button
                   size="sm"
                   className="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
-                  disabled={!manualPaidNotes.trim() || !manualPaidReference.trim() || !manualPaidProof || manualPaidProof.size>10*1024*1024 || !manualPaidDate || markPaidMutation.isPending}
+                  disabled={(showInternalEconomics&&(payoutCheck.isLoading||payoutCheck.data?.canPayout!==true)) || !manualPaidNotes.trim() || !manualPaidReference.trim() || !manualPaidProof || manualPaidProof.size>10*1024*1024 || !manualPaidDate || markPaidMutation.isPending}
                   onClick={() => {
                     if (manualPaidCommission && manualPaidProof) {
                       markPaidMutation.mutate({

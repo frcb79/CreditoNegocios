@@ -6205,6 +6205,8 @@ function maskCLABE(clabe?: string | null): string | null {
           actor.isActive === false || actor.status !== "active") {
         return res.status(403).json({ message: "Acceso comercial no autorizado" });
       }
+      const memberships=await storage.getTenantMembersByUser(userId);
+      if(memberships.length && !memberships.some(m=>m.isActive&&(m.role==='owner'||(actor.role==='broker'&&m.canOriginate===true)))) return res.status(403).json({message:'Facultad de originación comercial no habilitada.'});
       const offers = await loadPublishedCommissionOffers();
       const master = actor.role === "broker" && actor.masterBrokerId
         ? await storage.getUser(actor.masterBrokerId) : null;
@@ -6233,11 +6235,26 @@ function maskCLABE(clabe?: string | null): string | null {
     }
   });
 
+// A broker is entitled to their own economic participation, not the network's gross or settlement evidence.
+function brokerCommissionView(c:any, _userId:string) {
+  const share=c.economics?.brokerShare ?? c.brokerShare ?? (c.masterBrokerId ? 0 : c.amount);
+  const copy:any={...c,amount:share,brokerShare:share,payoutAmount:share};
+  for(const k of ["masterBrokerShare","appShare","frozenAmount","clabe","bankName","accountHolder","trackingKey","idempotencyKey","providerResponse","notes","paidBy","approvedBy","effectiveBankAccount","effectiveBeneficiary","masterBroker","historicalBeneficiaries","auditLogs","hasFrozenDiscrepancy","frozenDiscrepancyReason"]) delete copy[k];
+  if(copy.rates)copy.rates={broker:copy.rates.broker};
+  if(copy.shares)copy.shares={brokerShare:share};
+  if(copy.credit) {const {disbursementConfirmation,...safeCredit}=copy.credit;copy.credit=safeCredit;}
+  return copy;
+}
+
   // Commissions and STP payments
   app.get('/api/commissions', isAuthenticated, requireModuleAndAction('comisiones', 'view'), async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
+      const memberRoles = await storage.getTenantMembersByUser(userId);
+      if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+      if (user?.role === 'broker' && memberRoles.length && !memberRoles.some(m=>m.isActive&&(m.role==='owner'||m.canOriginate===true))) return res.status(403).json({message:'El colaborador no tiene facultad de originación comercial activa.'});
+
       
       // Commercial origination check: collaborators with canOriginate: false cannot access commissions
       const activeMembership = req.tenantContext?.membership;
@@ -6296,7 +6313,7 @@ function maskCLABE(clabe?: string | null): string | null {
           return mbNet > 0 || brkShare > 0;
         });
       } else {
-        const allBrokerComms = await storage.getCommissions(userId);
+        const allBrokerComms = (await storage.getCommissions(userId)).filter(c=>c.brokerId===userId);
         rawCommissions = allBrokerComms.filter(c => {
           const brkShare = parseFloat(c.brokerShare || (c.masterBrokerShare ? '0' : c.amount) || '0');
           return brkShare > 0;
@@ -6473,7 +6490,7 @@ function maskCLABE(clabe?: string | null): string | null {
             }
           }
 
-          return baseComm;
+          return user?.role === 'broker' ? brokerCommissionView(baseComm,userId) : baseComm;
         })
       );
 
@@ -6494,6 +6511,10 @@ function maskCLABE(clabe?: string | null): string | null {
     try {
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
+      const memberRoles = await storage.getTenantMembersByUser(userId);
+      if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+      if (user?.role === 'broker' && memberRoles.length && !memberRoles.some(m=>m.isActive&&(m.role==='owner'||m.canOriginate===true))) return res.status(403).json({message:'El colaborador no tiene facultad de originación comercial activa.'});
+
 
       // Commercial origination check: collaborators with canOriginate: false cannot access commissions
       const activeMembership = req.tenantContext?.membership;
@@ -6512,7 +6533,7 @@ function maskCLABE(clabe?: string | null): string | null {
       } else if (user?.role === 'admin' || user?.role === 'super_admin') {
         rawCommissions = await storage.getCommissions();
       } else {
-        rawCommissions = await storage.getCommissions(userId);
+        rawCommissions = (await storage.getCommissions(userId)).filter(c=>c.brokerId===userId);
       }
 
       // RBAC: Proteger appShare (margen interno de plataforma) y notas internas de roles no autorizados (Regla 5)
@@ -6522,7 +6543,7 @@ function maskCLABE(clabe?: string | null): string | null {
             const copy = { ...comm };
             delete copy.appShare;
             delete copy.notes;
-            return copy;
+            return user?.role === 'broker' ? brokerCommissionView(copy,userId) : copy;
           });
 
       res.json(sanitized);
@@ -6538,6 +6559,10 @@ function maskCLABE(clabe?: string | null): string | null {
       const { id } = req.params;
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
+      const memberRoles = await storage.getTenantMembersByUser(userId);
+      if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+      if (user?.role === 'broker' && memberRoles.length && !memberRoles.some(m=>m.isActive&&(m.role==='owner'||m.canOriginate===true))) return res.status(403).json({message:'El colaborador no tiene facultad de originación comercial activa.'});
+
 
       const activeMembership = req.tenantContext?.membership;
       if (activeMembership && activeMembership.canOriginate === false && activeMembership.role !== 'owner' && user?.role !== 'super_admin' && user?.role !== 'admin') {
@@ -6762,7 +6787,7 @@ function maskCLABE(clabe?: string | null): string | null {
         }
       }
 
-      res.json(detailedComm);
+      res.json(user?.role === 'broker' ? brokerCommissionView(detailedComm,userId) : detailedComm);
     } catch (error) {
       console.error("Error fetching commission detail:", error);
       res.status(500).json({ message: "Error al consultar el detalle de la comisión" });
@@ -6775,13 +6800,17 @@ function maskCLABE(clabe?: string | null): string | null {
       const { id } = req.params;
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
+      const memberRoles = await storage.getTenantMembersByUser(userId);
+      if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+      if (user?.role === 'broker' && memberRoles.length && !memberRoles.some(m=>m.isActive&&(m.role==='owner'||m.canOriginate===true))) return res.status(403).json({message:'El colaborador no tiene facultad de originación comercial activa.'});
+
       const commission = await storage.getCommission(id);
       if (!commission) return res.status(404).json({ message: "Comisión no encontrada." });
 
       const credit = commission.creditId ? await storage.getCredit(commission.creditId) : null;
       const historicalMasterId = commission.masterBrokerId || credit?.originMasterBrokerId || null;
       const isPlatformAdmin = user?.role === 'super_admin' || user?.role === 'admin';
-      if (!isPlatformAdmin && commission.brokerId !== userId && historicalMasterId !== userId) {
+      if (!isPlatformAdmin && commission.brokerId !== userId && !(user?.role === 'master_broker' && historicalMasterId === userId)) {
         return res.status(403).json({ message: "No autorizado para consultar esta comisión." });
       }
 
@@ -8385,13 +8414,17 @@ function maskCLABE(clabe?: string | null): string | null {
       const { id } = req.params;
       const userId = req.user.claims.sub;
       const user = await storage.getUser(userId);
+      const memberRoles = await storage.getTenantMembersByUser(userId);
+      if (user?.role === 'master_broker' && memberRoles.length && !memberRoles.some(m=>m.role==='owner'&&m.isActive)) return res.status(403).json({message:'La afiliación del colaborador requiere regularización por Super Admin.'});
+      if (user?.role === 'broker' && memberRoles.length && !memberRoles.some(m=>m.isActive&&(m.role==='owner'||m.canOriginate===true))) return res.status(403).json({message:'El colaborador no tiene facultad de originación comercial activa.'});
+
       const commission = await storage.getCommission(id);
       if (!commission) return res.status(404).json({ message: "Comisión no encontrada." });
 
       const credit = commission.creditId ? await storage.getCredit(commission.creditId) : null;
       const historicalMasterId = commission.masterBrokerId || credit?.originMasterBrokerId || null;
       const isPlatformAdmin = user?.role === 'super_admin' || user?.role === 'admin';
-      if (!isPlatformAdmin && commission.brokerId !== userId && historicalMasterId !== userId) {
+      if (!isPlatformAdmin && commission.brokerId !== userId && !(user?.role === 'master_broker' && historicalMasterId === userId)) {
         return res.status(403).json({ message: "No tienes permiso para consultar esta comisión." });
       }
 
@@ -9400,12 +9433,23 @@ function maskCLABE(clabe?: string | null): string | null {
       if (tenant.type === 'broker') {
         userRole = 'broker';
       } else if (tenant.type === 'master_broker') {
-        userRole = 'master_broker';
+        userRole = data.role === 'owner' ? 'master_broker' : 'broker';
       } else if (tenant.type === 'platform') {
         userRole = (data.role === 'owner' && isSuperAdmin) ? 'super_admin' : 'admin';
       } else {
         userRole = 'broker';
       }
+
+      // Resolve the unique commercial owner, never take the caller or a supplied ID as affiliation.
+      let collaboratorMasterId: string | null = null;
+      if (tenant.type === 'master_broker' && data.role !== 'owner') {
+        const owners = (await storage.getTenantMembersWithUsers(tenantId)).filter(m => m.isActive && m.role === 'owner' && m.user?.role === 'master_broker');
+        if (owners.length !== 1) return res.status(409).json({ message: 'No se pudo identificar al titular comercial de la organización.' });
+        collaboratorMasterId = owners[0].userId;
+      }
+      // Do not silently attach an existing account from another network.
+      const existingAccount = await storage.getUserByEmail(data.email.toLowerCase().trim());
+      if (existingAccount) return res.status(409).json({message:'El correo ya está registrado. Super Admin debe revisar su afiliación existente.'});
 
       // Generate secure invitation token
       const crypto = await import('crypto');
@@ -9426,6 +9470,8 @@ function maskCLABE(clabe?: string | null): string | null {
         lastName: data.lastName.trim(),
         internalRole: data.role,
         userRole,
+        canOriginate: data.role === 'owner' || data.canOriginate === true,
+        masterBrokerId: collaboratorMasterId,
         customRoleTitle: data.customRoleTitle || null,
         permissions: data.permissions || {},
         password: hashedPassword,
@@ -9466,6 +9512,7 @@ function maskCLABE(clabe?: string | null): string | null {
           tenantId: member.tenantId,
           userId: member.userId,
           role: member.role,
+          canOriginate: member.canOriginate,
           isActive: member.isActive,
           joinedAt: member.joinedAt,
         },
@@ -9537,14 +9584,15 @@ function maskCLABE(clabe?: string | null): string | null {
       }
 
       const data = updateTenantMemberSchema.parse(req.body);
+      if (tenant.type !== 'platform' && targetMember.role !== 'owner' && data.role === 'owner') return res.status(400).json({message:'Para cambiar el titular comercial utiliza el procedimiento de Super Admin; no se permite promover un colaborador desde este formulario.'});
 
       // Validate permissions & prevent privilege escalation
-      if (data.permissions !== undefined) {
+      if (data.permissions !== undefined || data.canOriginate !== undefined) {
         const callerUserId = req.user?.claims?.sub || req.user?.id || (req as any).dbUser?.id;
         const callerUser = await storage.getUser(callerUserId);
         const effectiveCanOriginate = data.canOriginate !== undefined ? data.canOriginate : targetMember.canOriginate;
         const permValidation = await validateTenantMemberPermissions({
-          permissions: data.permissions,
+          permissions: data.permissions ?? targetMember.user?.permissions,
           tenantType: tenant.type,
           callerUser,
           callerRole,
@@ -9580,9 +9628,10 @@ function maskCLABE(clabe?: string | null): string | null {
       }
 
       // Update membership role if provided
-      if (data.role !== undefined) {
+      if (data.role !== undefined || data.canOriginate !== undefined) {
         await storage.updateTenantMember(memberId, {
-          role: data.role,
+          ...(data.role !== undefined ? {role:data.role} : {}),
+          ...(data.canOriginate !== undefined ? {canOriginate:data.role === 'owner' || (data.role === undefined && targetMember.role === 'owner') || data.canOriginate} : {}),
         });
       }
 

@@ -186,10 +186,10 @@ export default function Sidebar() {
   // Non-originator check: Collaborators with canOriginate: false do not see Comisiones
   const userMemberships = (user as any)?.memberships || [];
   const isNonOriginatorOnly = userMemberships.length > 0 &&
-    userMemberships.every((m: any) => m.role === 'member' && m.canOriginate === false) &&
+    userMemberships.every((m: any) => !m.isActive || (m.role !== 'owner' && m.canOriginate !== true)) &&
     !isFullAdmin && user?.role !== 'master_broker';
 
-  const allNavigationItems = (user?.role === 'super_admin' || !allowedModules || allowedModules.length === 0)
+  const allNavigationItems = (user?.role === 'super_admin' || !allowedModules)
     ? baseItems.filter(item => !(item.href === '/comisiones' && isNonOriginatorOnly))
     : baseItems.filter(item => {
         if (item.href === '/comisiones' && isNonOriginatorOnly) return false;

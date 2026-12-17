@@ -37,9 +37,18 @@ describe("Alta de clientes postlanzamiento — UX incremental", () => {
   it("alta rápida comprueba duplicados antes de la creación y no expone otro tenant", () => {
     const ui = source("client/src/components/Clients/QuickClientForm.tsx");
     const duplicateCheck = ui.indexOf('const result = await checkDuplicate(fields);', ui.indexOf("const handleSave"));
-    const create = ui.indexOf('apiRequest("POST", "/api/clients", payload)');
+    const pending = ui.indexOf('setPendingProfile(payload);');
+    const complete = ui.indexOf('onNewClientSubmit={async(profile)=>');
+    const recheck = ui.indexOf('apiRequest("POST","/api/clients/check-duplicates"', complete);
+    const create = ui.indexOf('apiRequest("POST","/api/clients",{...profile', complete);
     expect(duplicateCheck).toBeGreaterThan(-1);
-    expect(create).toBeGreaterThan(duplicateCheck);
+    expect(pending).toBeGreaterThan(duplicateCheck);
+    expect(complete).toBeGreaterThan(pending);
+    expect(recheck).toBeGreaterThan(complete);
+    expect(create).toBeGreaterThan(recheck);
+    expect(ui.slice(duplicateCheck, pending)).not.toContain('"/api/clients", payload');
+    expect(ui.slice(recheck, create)).toContain('clientExists');
+    expect(ui).not.toContain('Guardar prospecto');
     expect(ui).toContain("if (result?.clientExists)");
     expect(ui).toContain("duplicate?.isSameTenant ? duplicate.existingClient?.id : null");
     expect(ui).not.toContain('tenantId:');

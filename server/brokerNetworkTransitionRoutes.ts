@@ -11,20 +11,20 @@ import {
 export const transitionSchema = z
   .object({
     brokerId: z.string().min(1, "Broker requerido"),
-    action: z.enum(["assign_master", "assign_platform", "promote_master"]),
+    action: z.enum(["assign_master", "assign_platform", "promote_master", "correct_collaborator"]),
     targetMasterBrokerId: z.string().min(1).nullable().optional(),
     reason: z.string().trim().min(3, "El motivo es obligatorio").max(1000),
     reactivate: z.boolean().optional().default(false),
   })
   .superRefine((data, ctx) => {
-    if (data.action === "assign_master" && !data.targetMasterBrokerId) {
+    if (["assign_master","correct_collaborator"].includes(data.action) && !data.targetMasterBrokerId) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["targetMasterBrokerId"],
         message: "Debes seleccionar el Master Broker destino",
       });
     }
-    if (data.action !== "assign_master" && data.targetMasterBrokerId) {
+    if (!["assign_master","correct_collaborator"].includes(data.action) && data.targetMasterBrokerId) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["targetMasterBrokerId"],

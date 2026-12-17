@@ -73,13 +73,13 @@ export function getEffectivePermissions(user: any): EffectivePermissions {
   const roleDefaults = DEFAULT_ROLE_PERMISSIONS[user.role] || DEFAULT_ROLE_PERMISSIONS.broker;
   const userPerms = (user.permissions as any) || {};
 
-  const hasCustomModules = Array.isArray(userPerms.modules) && userPerms.modules.length > 0;
-  const hasCustomActions = Array.isArray(userPerms.actions) && userPerms.actions.length > 0;
+  const hasCustomModules = Array.isArray(userPerms.modules);
+  const hasCustomActions = Array.isArray(userPerms.actions);
 
   return {
     modules: hasCustomModules ? userPerms.modules : roleDefaults.modules,
     actions: hasCustomActions ? userPerms.actions : roleDefaults.actions,
-    scope: userPerms.scope || roleDefaults.scope,
+    scope: user.role === 'broker' ? 'own' : userPerms.scope || roleDefaults.scope,
   };
 }
 

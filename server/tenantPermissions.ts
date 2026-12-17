@@ -168,6 +168,7 @@ export async function validateCommercialOrigination(
     return { allowed: true, brokerId: callerUser.id };
   }
 
+  if (callerMembership.isActive === false) return {allowed:false,message:'Membresía inhabilitada.'};
   const isOwner = callerMembership.role === "owner";
   const callerCanOriginate = isOwner || callerMembership.canOriginate === true;
 

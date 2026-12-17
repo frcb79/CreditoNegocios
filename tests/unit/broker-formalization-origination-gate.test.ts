@@ -1,3 +1,4 @@
+import { validCompanyIntake } from "../fixtures/valid-company-intake";
 import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import express from "express";
@@ -112,6 +113,7 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
       const res = await request(app)
         .post("/api/clients")
         .send({
+          ...validCompanyIntake(),
           firstName: "Prospecto",
           lastName: "Uno",
           email: `client-${randomUUID()}@corp.com`,
@@ -287,10 +289,16 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
       await formalizeUserViaOtp(broker);
       currentAuthUser = broker;
 
+      // A formalized actor still must provide the minimum intake; legal permission is not bypassed.
+      const incomplete = await request(app).post("/api/clients").send({ ...validCompanyIntake(), rfc: undefined });
+      expect(incomplete.status).toBe(400);
+      expect(incomplete.body.code).toBe("MINIMUM_CLIENT_PROFILE_REQUIRED");
+
       // 1. Alta de cliente
       const clientRes = await request(app)
         .post("/api/clients")
         .send({
+          ...validCompanyIntake(),
           firstName: "Cliente",
           lastName: "Aprobado",
           email: `client-ok-${randomUUID()}@corp.com`,
@@ -363,6 +371,7 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
       const res = await request(app)
         .post("/api/clients")
         .send({
+          ...validCompanyIntake(),
           firstName: "Cliente",
           lastName: "MasterFail",
           email: `client-mf-${randomUUID()}@corp.com`,
@@ -386,6 +395,7 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
       const resAfter = await request(app)
         .post("/api/clients")
         .send({
+          ...validCompanyIntake(),
           firstName: "Cliente",
           lastName: "MasterOK",
           email: `client-mok-${randomUUID()}@corp.com`,
@@ -430,6 +440,7 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
       const res = await request(app)
         .post("/api/clients")
         .send({
+          ...validCompanyIntake(),
           firstName: "Cliente",
           lastName: "Delegado",
           email: `delegado-${randomUUID()}@corp.com`,
@@ -452,6 +463,7 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
     await formalizeUserViaOtp(target);
     currentAuthUser = caller;
     const res = await request(app).post("/api/clients").send({
+          ...validCompanyIntake(),
       type:"persona_moral",businessName:"Intento ajeno QA",phone:"5512345678",brokerId:target.id,
     });
     expect(res.status).toBe(403);
@@ -466,6 +478,7 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
       const res = await request(app)
         .post("/api/clients")
         .send({
+          ...validCompanyIntake(),
           firstName: "Cliente",
           lastName: "AdminParaBroker",
           email: `admin-broker-${randomUUID()}@corp.com`,
@@ -491,6 +504,7 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
       const res = await request(app)
         .post("/api/clients")
         .send({
+          ...validCompanyIntake(),
           firstName: "Cliente",
           lastName: "AdminParaBrokerOK",
           email: `admin-broker-ok-${randomUUID()}@corp.com`,
@@ -528,7 +542,8 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
       const broker = await createTestUser("broker", "Asesor Sin Organizacion");
       await formalizeUserViaOtp(broker);
       currentAuthUser = admin;
-      const res = await request(app).post("/api/clients").send({type:"persona_moral",businessName:"Empresa QA",brokerId:broker.id});
+      const res = await request(app).post("/api/clients").send({
+          ...validCompanyIntake(),type:"persona_moral",businessName:"Empresa QA",brokerId:broker.id});
       expect(res.status).toBe(409);
       expect(res.body.code).toBe("ORIGINATOR_ORGANIZATION_REQUIRED");
     });
@@ -542,6 +557,7 @@ describe("Cierre P0: Formalización Obligatoria y Cierre de Bypasses en Originac
       const res = await request(app)
         .post("/api/clients")
         .send({
+          ...validCompanyIntake(),
           firstName: "Cliente",
           lastName: "PropioAdmin",
           email: `admin-propio-${randomUUID()}@corp.com`,
