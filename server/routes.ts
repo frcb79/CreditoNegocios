@@ -1,3 +1,4 @@
+import { newClientIntakeSchema } from "../shared/clientProfileValidation";
 import { changeClientProfile, ClientProfileChangeError } from "./clientProfileChange";
 import { registerCommissionProofRoutes, requirePaymentProofSuperAdmin, parseCommissionProof } from "./commissionPaymentProofRoutes";
 import { validatePaymentProof } from "./commissionPaymentProof";
@@ -4064,14 +4065,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const captureScope = await resolveAdminCaptureTenant(user, originationCheck.brokerId, req.tenantContext?.tenant?.id || null);
       if (!captureScope.allowed) return res.status(409).json({code:"ORIGINATOR_ORGANIZATION_REQUIRED",message:captureScope.message});
 
-      const clientData = updatedInsertClientSchema.parse({
+      const validation = newClientIntakeSchema.safeParse({
         ...req.body,
         originOpportunity: req.body.originOpportunity || 'credito_empresarial',
         tenantId: captureScope.tenantId,
         brokerId: originationCheck.brokerId,
         createdBy: userId,
       });
-      
+      if(!validation.success)return res.status(400).json({code:"MINIMUM_CLIENT_PROFILE_REQUIRED",message:validation.error.issues[0]?.message,issues:validation.error.issues});
+      const clientData=updatedInsertClientSchema.parse(validation.data);
       const config = await commercialConfigService.getConfig();
       const client = await storage.createClient(clientData, {
         initialRelationshipValidityDays: config.activeRelationshipValidityDays,

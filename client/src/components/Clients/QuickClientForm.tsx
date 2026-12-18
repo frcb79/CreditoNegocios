@@ -1,4 +1,5 @@
 import { useState } from "react";
+import ClientForm from "./ClientForm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Building2, BriefcaseBusiness, UserRound, Store, ShieldCheck, Loader2, ArrowRight, Info } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -59,6 +60,7 @@ export default function QuickClientForm({
   const { toast } = useToast();
   const cache = useQueryClient();
   const [fields, setFields] = useState<QuickFormFields>(() => ({ ...initial, ...initialValues }));
+  const [pendingProfile,setPendingProfile]=useState<Record<string,unknown>|null>(null);
   const [contactConfirmed, setContactConfirmed] = useState(false);
   const [section, setSection] = useState<"contact" | "matching">("contact");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -128,7 +130,7 @@ export default function QuickClientForm({
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving || checking) return;
-    const continueProfile = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "profile";
+    // The last step is mandatory; no client record exists until the full intake is valid.
     if (!validateContact()) return;
     const parsed = quickClientSchema.safeParse(fields);
     if (!parsed.success) {
@@ -171,12 +173,7 @@ export default function QuickClientForm({
         originOpportunity: "credito_empresarial",
         ...(adminCapture && originator !== "__self__" ? { brokerId: originator } : {}),
       };
-      const saved = await apiRequest("POST", "/api/clients", payload);
-      const client = await saved.json() as Client;
-      await cache.invalidateQueries({ queryKey: ["/api/clients"] });
-      cache.invalidateQueries({ queryKey: ["/api/dashboard/metrics"] });
-      toast({ title: "Prospecto guardado", description: "Puedes completar su perfil cuando la operación lo requiera." });
-      onSaved(client, continueProfile);
+      setPendingProfile(payload);
     } catch (error: any) {
       setRequestError(error?.message || "No se pudo guardar el prospecto. Inténtalo nuevamente.");
     } finally {
@@ -198,13 +195,22 @@ export default function QuickClientForm({
     </div>
   );
 
+  if(pendingProfile) return <ClientForm client={pendingProfile} initialSection="datos-basicos" onSuccess={()=>setPendingProfile(null)}
+      onNewClientSubmit={async(profile)=>{
+        const duplicateCheck=await apiRequest("POST","/api/clients/check-duplicates",{rfc:profile.rfc,phone:profile.phone,email:profile.email,financingNeedType:"credito_empresarial"});
+        if((await duplicateCheck.json())?.clientExists)throw new Error("El cliente ya existe. Regresa a contacto y consulta el expediente existente.");
+        const saved=await apiRequest("POST","/api/clients",{...profile,...(adminCapture&&originator!=="__self__"?{brokerId:originator}:{}),originOpportunity:"credito_empresarial"});
+        const client=await saved.json() as Client;
+        await cache.invalidateQueries({queryKey:["/api/clients"]});cache.invalidateQueries({queryKey:["/api/dashboard/metrics"]});
+        toast({title:"Cliente registrado",description:"Información inicial completa."});onSaved(client,false);
+      }}/>;
   const signatureIsCurrent = checkedSignature === checkSignature(fields);
   const existingId = duplicate?.isSameTenant ? duplicate.existingClient?.id : null;
   return (
     <Card className="max-w-4xl mx-auto border-border/80 shadow-sm" data-testid="quick-client-form">
       <CardHeader className="border-b bg-muted/20 p-4 sm:p-6 space-y-1">
         <CardTitle className="text-xl">Nuevo prospecto</CardTitle>
-        <CardDescription>Registra los datos básicos y continúa al perfil financiero para mejorar el matching. Puedes guardar y completarlo después.</CardDescription>
+        <CardDescription>Registra el contacto y continúa al perfil financiero antes de guardar el alta.</CardDescription>
       </CardHeader>
       <CardContent className="p-0">
         <form onSubmit={handleSave} noValidate>
@@ -264,11 +270,11 @@ export default function QuickClientForm({
                 {field("email", "Correo electrónico", "correo@ejemplo.com", "email")}
                 {fields.type !== "sin_sat" && field("rfc", "RFC (si se conoce)", "RFC")}
               </div>
-              <p className="text-xs text-muted-foreground">Para guardar es suficiente contar con teléfono o correo. No solicitamos información financiera en esta etapa.</p>
+              <p className="text-xs text-muted-foreground">Completa los datos de contacto. El perfil financiero se solicita en el paso siguiente.</p>
             </section>
             <section hidden={section!=="matching"} className="border rounded-lg p-3 space-y-3" data-testid="quick-matching-panel">
               <h2 className="font-semibold text-sm">Datos del negocio para matching</h2>
-              <p className="text-xs text-muted-foreground">Paso 2 de 3 · Estos datos son opcionales. Después puedes completar ingresos, buró, garantías y créditos sin volver a capturar el contacto.</p>
+              <p className="text-xs text-muted-foreground">Paso 2 de 3 · Continúa al perfil financiero para completar el alta, sin volver a capturar el contacto.</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                     {field("industry", "Giro / actividad", "Ej. Comercio, manufactura")}
                     {field("yearsInBusiness", "Antigüedad del negocio (años)", "Ej. 5", "number")}
@@ -298,13 +304,10 @@ export default function QuickClientForm({
           </div>
           <div className="cn-form-actions sticky bottom-0 z-10 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6 space-y-2" data-testid="quick-form-actions">
             <div className="flex items-center justify-between gap-2"><Button type="button" variant="ghost" className="h-9 text-xs" onClick={onCancel} disabled={saving}>Cancelar</Button>
-            <Button type="submit" value="save" variant="outline" className="h-9 text-xs" disabled={saving || checking} data-testid="button-submit-client">
-              {saving ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : null}
-              {saving ? "Guardando..." : "Guardar prospecto"}
-            </Button>
+
             </div>
             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2" data-testid="quick-step-actions"><Button type="button" variant="outline" className="h-11 px-2" onClick={()=>setSection("contact")} disabled={section==="contact"||saving||checking}>Anterior</Button>
-            {section==="contact" ? <Button type="button" onClick={advanceContact} className="h-11 min-w-0 px-2 whitespace-normal text-xs sm:text-sm" disabled={saving||checking} data-testid="quick-next-matching">Siguiente: datos del negocio <ArrowRight className="w-4 h-4 ml-1"/></Button> : <Button type="submit" value="profile" className="h-11 min-w-0 px-2 whitespace-normal text-xs sm:text-sm" disabled={saving||checking} data-testid="quick-save-and-profile">Siguiente: perfil financiero <ArrowRight className="w-4 h-4 ml-1"/></Button>}
+            {section==="contact" ? <Button type="button" onClick={advanceContact} className="h-11 min-w-0 px-2 whitespace-normal text-xs sm:text-sm" disabled={saving||checking} data-testid="quick-next-matching">Siguiente: datos del negocio <ArrowRight className="w-4 h-4 ml-1"/></Button> : <Button type="submit" value="profile" className="h-11 min-w-0 px-2 whitespace-normal text-xs sm:text-sm" disabled={saving||checking} data-testid="quick-save-and-profile">Siguiente: completar perfil <ArrowRight className="w-4 h-4 ml-1"/></Button>}
             </div>
           </div>
         </form>

@@ -11,8 +11,24 @@ export const profileIsBlank = (v: unknown) => v == null || (typeof v === "string
 
 /** The prospect may complete blanks; already recorded values require advisor review. */
 export function profileBlankUpdates(existing: Record<string, unknown>, profile: PublicClientProfile) {
-  return Object.fromEntries(Object.entries(profile).filter(([key, value]) =>
+
+  const updates:Record<string,unknown>=Object.fromEntries(Object.entries(profile).filter(([key, value]) =>
     key !== "type" && profileIsBlank(existing[key]) && !profileIsBlank(value)));
+  const record=(v:unknown):Record<string,unknown>=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
+  const fill=(before:Record<string,unknown>,after:Record<string,unknown>,keys:string[])=>{
+    const result={...before};
+    for(const key of keys)if(profileIsBlank(before[key])&&!profileIsBlank(after[key]))result[key]=after[key];
+    return result;
+  };
+  if(profile.type==="persona_moral"){
+    const before=record(existing.legalRepresentative),after=record(profile.legalRepresentative);
+    const representative=fill(before,after,["name","email","rfc","curp","street","number","interior","postalCode"]);
+    if(JSON.stringify(before)!==JSON.stringify(representative))updates.legalRepresentative=representative;
+    const existingProfile=record(existing.profilingData),receivedProfile=record(profile.profilingData);
+    const shareholder=fill(record(existingProfile.intakeShareholder),record(receivedProfile.intakeShareholder),["name","rfc","curp","percentage"]);
+    if(Object.keys(shareholder).length)updates.profilingData={...existingProfile,intakeShareholder:shareholder};
+  }
+  return updates;
 }
 const columns = getTableColumns(clients);
 const sqlEntries = (profile: Record<string, unknown>) => Object.entries(profile)

@@ -1,3 +1,4 @@
+import { validCompanyIntake } from "../fixtures/valid-company-intake";
 import { randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import express from "express";
@@ -333,6 +334,7 @@ describe("AG — FASE 2B.2B: Cambios y Aceptación Comercial", () => {
       const clientRes = await request(app)
         .post("/api/clients")
         .send({
+          ...validCompanyIntake(),
           firstName: "Prospecto",
           lastName: "Comercial",
           email: `client-${randomUUID()}@corp.com`,
@@ -357,6 +359,7 @@ describe("AG — FASE 2B.2B: Cambios y Aceptación Comercial", () => {
       const allowedRes = await request(app)
         .post("/api/clients")
         .send({
+          ...validCompanyIntake(),
           firstName: "Prospecto",
           lastName: "Comercial",
           email: `client-${randomUUID()}@corp.com`,
@@ -443,6 +446,7 @@ describe("AG — FASE 2B.2B: Cambios y Aceptación Comercial", () => {
       // Si intenta registrar cliente bajo el nuevo Master antes de aceptar, queda bloqueado
       currentAuthUser = updatedBroker;
       const blockedRes = await request(app).post("/api/clients").send({
+          ...validCompanyIntake(),
         firstName: "Cliente",
         lastName: "Transferido",
         email: `transf-${randomUUID()}@corp.com`,
@@ -461,6 +465,7 @@ describe("AG — FASE 2B.2B: Cambios y Aceptación Comercial", () => {
       });
 
       const unblockedRes = await request(app).post("/api/clients").send({
+          ...validCompanyIntake(),
         firstName: "Cliente",
         lastName: "Transferido",
         email: `transf-${randomUUID()}@corp.com`,

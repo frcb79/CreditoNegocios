@@ -1,4 +1,4 @@
-import { clientProfileFormSchema as formSchema, profileForPublicSubmission } from "@shared/clientProfileValidation";
+import { clientProfileFormSchema as formSchema, clientProfileBaseSchema, newClientIntakeSchema, profileForPublicSubmission } from "@shared/clientProfileValidation";
 import { useState } from "react";
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -23,12 +23,13 @@ interface ClientFormProps {
   client?: any;
   onSuccess?: () => void;
   onPublicSubmit?: (profile: Record<string, unknown>) => Promise<void>;
+  onNewClientSubmit?: (profile: Record<string, unknown>) => Promise<void>;
   submitLabel?: string;
   initialSection?: "datos-basicos" | "perfilamiento";
 }
 
 
-export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLabel, initialSection = "datos-basicos" }: ClientFormProps) {
+export default function ClientForm({ client, onSuccess, onPublicSubmit, onNewClientSubmit, submitLabel, initialSection = "datos-basicos" }: ClientFormProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [clientType, setClientType] = useState<"persona_moral" | "fisica_empresarial" | "fisica" | "sin_sat">(client?.type || "fisica");
@@ -43,6 +44,9 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
   const [clientRepresentativeEmail,setClientRepresentativeEmail]=useState<string>(
     (client?.legalRepresentative as any)?.email || ""
   );
+  const [repDetails,setRepDetails]=useState<any>(()=>client?.legalRepresentative||{});
+  const [shareholder,setShareholder]=useState<any>(()=>client?.profilingData?.intakeShareholder||{});
+  const [sameShareholder,setSameShareholder]=useState(false);
   const [duplicateCheckResult, setDuplicateCheckResult] = useState<DuplicateCheckResult | null>(null);
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState(false);
 
@@ -75,7 +79,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
 
   const form = useForm<InsertClient>({
     shouldUnregister: false,
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(client?.id&&!onPublicSubmit ? formSchema : clientProfileBaseSchema),
     defaultValues: {
       type: clientType,
       businessName: client?.businessName || "",
@@ -91,7 +95,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
       postalCode: client?.postalCode || "",
       state: client?.state || "",
       industry: client?.industry || "",
-      yearsInBusiness: client?.yearsInBusiness || 0,
+      yearsInBusiness: client?.yearsInBusiness ?? undefined,
       notes: client?.notes || "",
       profilingData: client?.profilingData || {},
       nivelEducacionAccionista: client?.nivelEducacionAccionista || "",
@@ -208,7 +212,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
   });
 
   const publicMutation = useMutation({
-    mutationFn: async (data: Record<string, unknown>) => onPublicSubmit!(data),
+    mutationFn: async (data: Record<string, unknown>) => (onNewClientSubmit||onPublicSubmit)!(data),
     onError: (error: Error) => toast({title: "No se pudo enviar el perfil", description: error.message, variant: "destructive"}),
   });
 
@@ -221,20 +225,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
         ? rawCredits.filter((c: any) => c && (c.tipo?.trim() || c.institucion?.trim() || c.saldoOriginal || c.saldo || c.fechaInicio || c.fechaTermino))
         : [];
       
-      // Verificar si algún crédito está incompleto
-      const hasIncomplete = cleanedCredits.some((c: any) => 
-        !c.tipo?.trim() || !c.institucion?.trim() || !String(c.saldoOriginal || '').trim() || !String(c.saldo || '').trim() || !c.fechaInicio || !c.fechaTermino
-      );
 
-      if (cleanedCredits.length === 0 || hasIncomplete) {
-        setOpenSections(["perfilamiento"]);setFinancialSection("credits");
-        toast({
-          title: "Campos de crédito incompletos",
-          description: "Debes completar todos los datos del crédito vigente (Tipo, Institución, Saldo Original, Saldo Actual, Fecha Inicio y Fecha Término).",
-          variant: "destructive",
-        });
-        return;
-      }
     }
 
     const submitData = {
@@ -242,14 +233,20 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
       legalRepresentative: clientType === "persona_moral" ? {
         ...((client?.legalRepresentative && typeof client.legalRepresentative === "object" &&
               !Array.isArray(client.legalRepresentative)) ? client.legalRepresentative : {}),
+        ...repDetails,
         name: clientRepresentativeName.trim(),
         email: clientRepresentativeEmail.trim().toLowerCase(),
       } : data.legalRepresentative,
-      creditosVigentesDetalles: (data.creditosVigentes === "si" && cleanedCredits.length > 0) ? cleanedCredits : [],
+      profilingData: {...(data.profilingData as any||{}),...(clientType==="persona_moral"?{intakeShareholder:sameShareholder?{...shareholder,name:clientRepresentativeName.trim(),rfc:repDetails.rfc,curp:repDetails.curp}:shareholder}:{})},
+      creditosVigentesDetalles: data.creditosVigentes === "si" ? cleanedCredits : (client?.id ? (client.creditosVigentesDetalles||[]) : []),
       type: clientType,
     };
 
-    if (onPublicSubmit) {
+    if (!client?.id || onPublicSubmit) {
+      const checked=newClientIntakeSchema.safeParse(submitData);
+      if(!checked.success){setOpenSections(["datos-basicos","perfilamiento"]);setFinancialSection("all");for(const issue of checked.error.issues)form.setError(issue.path[0] as any,{type:"required",message:issue.message});toast({title:"Completa los campos obligatorios",description:checked.error.issues[0]?.message,variant:"destructive"});return;}
+    }
+    if (onPublicSubmit || onNewClientSubmit) {
       publicMutation.mutate(profileForPublicSubmission(submitData));
     } else if (client) {
       updateMutation.mutate(submitData);
@@ -272,14 +269,14 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
     <Card className="border-border/80 shadow-sm max-w-5xl mx-auto" data-testid="client-advanced-profile-form">
       <CardHeader className="p-4 sm:p-6 border-b bg-muted/20">
         <CardTitle className="text-xl">{onPublicSubmit ? (submitLabel ? "Revisar perfil recibido" : "Completa tu información") : client ? "Completar o editar perfil" : "Nuevo Cliente"}</CardTitle>
-        <p className="text-sm text-muted-foreground">Completa los datos que conozcas. Puedes dejar pendientes los que aún no tengas disponibles.</p>
+        <p className="text-sm text-muted-foreground">Completa los datos básicos y el perfil financiero. No necesitas adjuntar documentos ni detallar créditos vigentes para el alta.</p>
       </CardHeader>
       <CardContent className="p-4 sm:p-6">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit, () => {
             setOpenSections(["datos-basicos", "perfilamiento"]);
             setFinancialSection("all");
-            toast({ title: "Revisa los campos señalados", description: "Completa solo los detalles condicionados por tus respuestas.", variant: "destructive" });
+            toast({ title: "Revisa los campos señalados", description: "Completa los campos señalados según el perfil.", variant: "destructive" });
           })} className="space-y-6">
             {!onPublicSubmit && <nav id="profile-step-navigation" aria-label="Secciones del perfil" className="sticky top-0 z-10 grid grid-cols-2 gap-1 bg-background border rounded-lg p-1 shadow-sm">
               <Button type="button" aria-pressed={openSections.includes("datos-basicos")} variant={openSections.includes("datos-basicos")?"default":"ghost"} onClick={()=>goSection("datos-basicos")} data-testid="advanced-tab-contact" className="min-h-11 whitespace-normal text-xs sm:text-sm">Contacto / negocio</Button>
@@ -340,7 +337,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="firstName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Nombre(s)</FormLabel>
+                          <FormLabel>Nombre(s) *</FormLabel>
                           <FormControl>
                             <Input placeholder="Nombre(s)" {...field} value={field.value || ''} data-testid="input-first-name" />
                           </FormControl>
@@ -354,7 +351,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="lastName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Apellidos</FormLabel>
+                          <FormLabel>Apellidos *</FormLabel>
                           <FormControl>
                             <Input placeholder="Apellidos" {...field} value={field.value || ''} data-testid="input-last-name" />
                           </FormControl>
@@ -369,7 +366,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                     name="curp"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>CURP</FormLabel>
+                        <FormLabel>CURP *</FormLabel>
                         <FormControl>
                           <Input placeholder="CURP" {...field} value={field.value || ''} data-testid="input-curp" />
                         </FormControl>
@@ -528,13 +525,14 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                 </TabsContent>
                 
                 <TabsContent value="sin_sat" className="space-y-4">
+                  <FormField control={form.control} name="yearsInBusiness" render={({field})=><FormItem><FormLabel>Antigüedad del negocio (años) *</FormLabel><FormControl><Input type="number" min={0} max={150} value={field.value??""} onChange={e=>field.onChange(e.target.value===""?undefined:Number(e.target.value))}/></FormControl><FormMessage/></FormItem>}/>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <FormField
                       control={form.control}
                       name="firstName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Nombre(s)</FormLabel>
+                          <FormLabel>Nombre(s) *</FormLabel>
                           <FormControl>
                             <Input placeholder="Nombre(s)" {...field} value={field.value || ''} data-testid="input-first-name" />
                           </FormControl>
@@ -548,7 +546,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="lastName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Apellidos</FormLabel>
+                          <FormLabel>Apellidos *</FormLabel>
                           <FormControl>
                             <Input placeholder="Apellidos" {...field} value={field.value || ''} data-testid="input-last-name" />
                           </FormControl>
@@ -564,7 +562,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="curp"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>CURP</FormLabel>
+                          <FormLabel>CURP *</FormLabel>
                           <FormControl>
                             <Input placeholder="CURP" {...field} value={field.value || ''} data-testid="input-sinsat-curp" />
                           </FormControl>
@@ -889,7 +887,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                 name="codigoPostalNegocio"
                                 render={({ field }) => (
                                   <FormItem>
-                                    <FormLabel>Código Postal</FormLabel>
+                                    <FormLabel>Código Postal *</FormLabel>
                                     <FormControl>
                                       <Input 
                                         placeholder="12345"
@@ -935,7 +933,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                     name="businessName"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Razón Social</FormLabel>
+                        <FormLabel>Razón Social *</FormLabel>
                         <FormControl>
                           <Input placeholder="Razón Social de la empresa" {...field} value={field.value || ''} data-testid="input-business-name" />
                         </FormControl>
@@ -950,7 +948,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="industry"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Giro/Industria</FormLabel>
+                          <FormLabel>Giro/Industria *</FormLabel>
                           <FormControl>
                             <Input placeholder="Ej. Comercio, Manufactura" {...field} value={field.value || ''} data-testid="input-industry" />
                           </FormControl>
@@ -964,14 +962,14 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="yearsInBusiness"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Años en el Negocio</FormLabel>
+                          <FormLabel>Años en el Negocio *</FormLabel>
                           <FormControl>
                             <Input 
                               type="number"
                               min="0"
                               placeholder="5"
                               {...field}
-                              onChange={(e) => field.onChange(parseInt(e.target.value) || 0)}
+                              onChange={(e) => field.onChange(e.target.value===""?undefined:Number(e.target.value))}
                               value={field.value ?? ''}
                               data-testid="input-years-business"
                             />
@@ -1011,13 +1009,14 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                 </TabsContent>
                 
                 <TabsContent value="fisica_empresarial" className="space-y-4">
+                  <FormField control={form.control} name="yearsInBusiness" render={({field})=><FormItem><FormLabel>Antigüedad del negocio (años) *</FormLabel><FormControl><Input type="number" min={0} max={150} value={field.value??""} onChange={e=>field.onChange(e.target.value===""?undefined:Number(e.target.value))}/></FormControl><FormMessage/></FormItem>}/>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <FormField
                       control={form.control}
                       name="firstName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Nombre(s)</FormLabel>
+                          <FormLabel>Nombre(s) *</FormLabel>
                           <FormControl>
                             <Input placeholder="Nombre(s)" {...field} value={field.value || ''} data-testid="input-first-name" />
                           </FormControl>
@@ -1031,7 +1030,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="lastName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Apellidos</FormLabel>
+                          <FormLabel>Apellidos *</FormLabel>
                           <FormControl>
                             <Input placeholder="Apellidos" {...field} value={field.value || ''} data-testid="input-last-name" />
                           </FormControl>
@@ -1061,7 +1060,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="curp"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>CURP</FormLabel>
+                          <FormLabel>CURP *</FormLabel>
                           <FormControl>
                             <Input placeholder="CURP" {...field} value={field.value || ''} data-testid="input-curp" />
                           </FormControl>
@@ -1075,7 +1074,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="industry"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Giro Profesional</FormLabel>
+                          <FormLabel>Giro Profesional *</FormLabel>
                           <FormControl>
                             <Input placeholder="Ej. Consultoría, Servicios" {...field} value={field.value || ''} data-testid="input-industry" />
                           </FormControl>
@@ -1160,7 +1159,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="phone"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Teléfono</FormLabel>
+                          <FormLabel>Teléfono *</FormLabel>
                           <FormControl>
                             <Input
                               placeholder="+52 55 1234 5678"
@@ -1184,7 +1183,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                     name="email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Email</FormLabel>
+                        <FormLabel>Email *</FormLabel>
                         <FormControl>
                           <Input
                             type="email"
@@ -1209,7 +1208,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       <p className="text-xs text-muted-foreground">
                         Para solicitar autorización a una financiera, registraremos al representante
                         legal de la empresa. Recibirá su propio enlace y código OTP por correo.
-                        No se requiere hasta que se prepare el envío.
+                        Los datos de identificación se requieren en el alta; el consentimiento de envío se solicita posteriormente.
                       </p>
                       <label className="block text-sm font-medium" htmlFor="client-legal-rep-name">
                         Nombre completo del representante
@@ -1224,9 +1223,13 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                         onChange={e=>setClientRepresentativeEmail(e.target.value)}
                         placeholder="representante@empresa.com"
                         data-testid="client-legal-representative-email" />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{[["rfc","RFC *"],["curp","CURP *"],["street","Calle (domicilio personal) *"],["number","Número exterior *"],["interior","Interior (opcional)"],["postalCode","Código postal *"]].map(([k,label])=><label key={k} className="text-sm">{label}<Input value={repDetails[k]||""} onChange={e=>setRepDetails((p:any)=>({...p,[k]:e.target.value}))}/></label>)}</div>
+                      <h3 className="text-sm font-semibold">Accionista principal</h3><label className="flex gap-2 text-sm"><input type="checkbox" checked={sameShareholder} onChange={e=>setSameShareholder(e.target.checked)}/>Es el representante legal</label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{[...(!sameShareholder?[["name","Nombre completo *"],["rfc","RFC *"],["curp","CURP *"]]:[]),["percentage","Participación accionaria (%) *"]].map(([k,label])=><label key={k} className="text-sm">{label}<Input value={shareholder[k]||""} onChange={e=>setShareholder((p:any)=>({...p,[k]:e.target.value}))}/></label>)}</div>
                     </section>
                   )}
 
+                  <p className="text-sm font-medium">{clientType==="persona_moral"?"Domicilio operativo":"Domicilio personal"}</p>
                   {/* Dirección separada en campos */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <FormField
@@ -1234,7 +1237,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="street"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Calle</FormLabel>
+                          <FormLabel>Calle *</FormLabel>
                           <FormControl>
                             <Input 
                               placeholder="Nombre de la calle"
@@ -1253,7 +1256,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="number"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Número</FormLabel>
+                          <FormLabel>Número exterior *</FormLabel>
                           <FormControl>
                             <Input 
                               placeholder="123"
@@ -1293,7 +1296,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                       name="postalCode"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Código Postal</FormLabel>
+                          <FormLabel>Código Postal *</FormLabel>
                           <FormControl>
                             <Input 
                               placeholder="12345"
@@ -1327,6 +1330,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                     />
                   </div>
                   
+                  {clientType==="fisica_empresarial"&&<section className="space-y-2"><FormField control={form.control} name="esMismaDireccionNegocio" render={({field})=><FormItem><label className="flex gap-2 text-sm"><input type="checkbox" checked={field.value==="si"} onChange={e=>field.onChange(e.target.checked?"si":"no")}/>Domicilio operativo igual al personal</label><FormMessage/></FormItem>}/>{form.watch("esMismaDireccionNegocio")!=="si"&&<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{([{key:"calleNegocio",label:"Calle del negocio *"},{key:"numeroNegocio",label:"Número exterior *"},{key:"interiorNegocio",label:"Interior (opcional)"},{key:"codigoPostalNegocio",label:"Código postal operativo *"}] as const).map(({key,label})=><FormField key={key} control={form.control} name={key} render={({field})=><FormItem><FormLabel>{label}</FormLabel><FormControl><Input {...field} value={field.value||""}/></FormControl><FormMessage/></FormItem>}/>)}</div>}</section>}
                   <FormField
                     control={form.control}
                     name="notes"
@@ -1476,6 +1480,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                       </SelectTrigger>
                                     </FormControl>
                                     <SelectContent>
+                                      <SelectItem value="no-disponible">No lo conozco</SelectItem>
                                       <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
                                       <SelectItem value="bueno-592-693">Bueno 592-693</SelectItem>
                                       <SelectItem value="medio-524-591">Medio 524-591</SelectItem>
@@ -1742,13 +1747,10 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                               name="creditosVigentes"
                               render={({ field }) => (
                                 <FormItem>
-                                  <FormLabel>Créditos Vigentes</FormLabel>
+                                  <FormLabel>Créditos Vigentes *</FormLabel>
                                   <Select 
                                     onValueChange={(val) => {
                                       field.onChange(val);
-                                      if (val === "si" && creditFields.length === 0) {
-                                        appendCredit({ tipo: "", saldoOriginal: "", saldo: "", institucion: "", fechaInicio: "", fechaTermino: "" });
-                                      }
                                     }} 
                                     value={field.value || ""}
                                   >
@@ -1768,7 +1770,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                             />
 
                             {/* Campos condicionales para créditos vigentes */}
-                            {form.watch("creditosVigentes") === "si" && (
+                            {client?.id && form.watch("creditosVigentes") === "si" && (
                               <div className="mt-4 space-y-4">
                                 <h4 className="text-md font-medium">Detalles de Créditos Vigentes</h4>
                                  {creditFields.map((field, index) => (
@@ -2080,7 +2082,8 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                         </SelectTrigger>
                                       </FormControl>
                                       <SelectContent>
-                                        <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
+                                        <SelectItem value="no-disponible">No lo conozco</SelectItem>
+                                      <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
                                         <SelectItem value="bueno-592-693">Bueno 592-693</SelectItem>
                                         <SelectItem value="medio-524-591">Medio 524-591</SelectItem>
                                         <SelectItem value="bajo-490-523">Bajo 490-523</SelectItem>
@@ -2351,13 +2354,10 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                               name="creditosVigentes"
                               render={({ field }) => (
                                 <FormItem>
-                                  <FormLabel>Créditos Vigentes</FormLabel>
+                                  <FormLabel>Créditos Vigentes *</FormLabel>
                                   <Select 
                                     onValueChange={(val) => {
                                       field.onChange(val);
-                                      if (val === "si" && creditFields.length === 0) {
-                                        appendCredit({ tipo: "", saldoOriginal: "", saldo: "", institucion: "", fechaInicio: "", fechaTermino: "" });
-                                      }
                                     }} 
                                     value={field.value || ""}
                                   >
@@ -2377,7 +2377,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                             />
 
                             {/* Detalles de Créditos Vigentes */}
-                            {form.watch("creditosVigentes") === "si" && (
+                            {client?.id && form.watch("creditosVigentes") === "si" && (
                               <div className="mt-4 space-y-4">
                                 <h4 className="text-md font-medium">Detalles de Créditos Vigentes</h4>
                                 {creditFields.map((field, index) => (
@@ -2782,6 +2782,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                       </SelectTrigger>
                                     </FormControl>
                                     <SelectContent>
+                                      <SelectItem value="no-disponible">No lo conozco</SelectItem>
                                       <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
                                       <SelectItem value="bueno-592-693">Bueno 592-693</SelectItem>
                                       <SelectItem value="medio-524-591">Medio 524-591</SelectItem>
@@ -3097,7 +3098,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                 name="estadosFinancieros"
                                 render={({ field }) => (
                                   <FormItem>
-                                    <FormLabel>¿Cuenta con Estados Financieros?</FormLabel>
+                                    <FormLabel>¿Cuenta con Estados Financieros? *</FormLabel>
                                     <Select onValueChange={field.onChange} value={field.value || ""}>
                                       <FormControl>
                                         <SelectTrigger data-testid="select-pfae-financial-statements">
@@ -3121,7 +3122,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                               name="opinionCumplimiento"
                               render={({ field }) => (
                                 <FormItem>
-                                  <FormLabel>Opinión de Cumplimiento</FormLabel>
+                                  <FormLabel>Opinión de Cumplimiento *</FormLabel>
                                   <Select onValueChange={field.onChange} value={field.value || ""}>
                                     <FormControl>
                                       <SelectTrigger data-testid="select-pfae-compliance-opinion">
@@ -3131,6 +3132,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                     <SelectContent>
                                       <SelectItem value="positiva">Positiva</SelectItem>
                                       <SelectItem value="negativa">Negativa</SelectItem>
+                                      <SelectItem value="no-disponible">No la conozco</SelectItem>
                                     </SelectContent>
                                   </Select>
                                   <FormMessage />
@@ -3169,13 +3171,10 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                               name="creditosVigentes"
                               render={({ field }) => (
                                 <FormItem>
-                                  <FormLabel>Créditos Vigentes</FormLabel>
+                                  <FormLabel>Créditos Vigentes *</FormLabel>
                                   <Select 
                                     onValueChange={(val) => {
                                       field.onChange(val);
-                                      if (val === "si" && creditFields.length === 0) {
-                                        appendCredit({ tipo: "", saldoOriginal: "", saldo: "", institucion: "", fechaInicio: "", fechaTermino: "" });
-                                      }
                                     }} 
                                     value={field.value || ""}
                                   >
@@ -3195,7 +3194,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                             />
 
                             {/* Campos condicionales para créditos vigentes */}
-                            {form.watch("creditosVigentes") === "si" && (
+                            {client?.id && form.watch("creditosVigentes") === "si" && (
                               <div className="mt-4 space-y-4">
                                 <h4 className="text-md font-medium">Detalles de Créditos Vigentes</h4>
                                 {creditFields.map((field, index) => (
@@ -3516,7 +3515,8 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                         </SelectTrigger>
                                       </FormControl>
                                       <SelectContent>
-                                        <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
+                                        <SelectItem value="no-disponible">No lo conozco</SelectItem>
+                                      <SelectItem value="alto-694-760">Alto 694-760</SelectItem>
                                         <SelectItem value="bueno-592-693">Bueno 592-693</SelectItem>
                                         <SelectItem value="medio-524-591">Medio 524-591</SelectItem>
                                         <SelectItem value="bajo-490-523">Bajo 490-523</SelectItem>
@@ -3541,6 +3541,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                         </SelectTrigger>
                                       </FormControl>
                                       <SelectContent>
+                                        <SelectItem value="no-disponible">No lo conozco</SelectItem>
                                         <SelectItem value="alto-310-400">Alto 310-400</SelectItem>
                                         <SelectItem value="bueno-250-309">Bueno 250-309</SelectItem>
                                         <SelectItem value="medio-230-249">Medio 230-249</SelectItem>
@@ -3722,7 +3723,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                 name="estadosFinancieros"
                                 render={({ field }) => (
                                   <FormItem>
-                                    <FormLabel>¿Cuenta con Estados Financieros?</FormLabel>
+                                    <FormLabel>¿Cuenta con Estados Financieros? *</FormLabel>
                                     <Select onValueChange={field.onChange} value={field.value || ""}>
                                       <FormControl>
                                         <SelectTrigger data-testid="select-financial-statements">
@@ -3746,7 +3747,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                               name="opinionCumplimiento"
                               render={({ field }) => (
                                 <FormItem>
-                                  <FormLabel>Opinión de Cumplimiento</FormLabel>
+                                  <FormLabel>Opinión de Cumplimiento *</FormLabel>
                                   <Select onValueChange={field.onChange} value={field.value || ""}>
                                     <FormControl>
                                       <SelectTrigger data-testid="select-compliance-opinion">
@@ -3756,6 +3757,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                                     <SelectContent>
                                       <SelectItem value="positiva">Positiva</SelectItem>
                                       <SelectItem value="negativa">Negativa</SelectItem>
+                                      <SelectItem value="no-disponible">No la conozco</SelectItem>
                                     </SelectContent>
                                   </Select>
                                   <FormMessage />
@@ -3794,13 +3796,10 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                               name="creditosVigentes"
                               render={({ field }) => (
                                 <FormItem>
-                                  <FormLabel>Créditos Vigentes</FormLabel>
+                                  <FormLabel>Créditos Vigentes *</FormLabel>
                                   <Select 
                                     onValueChange={(val) => {
                                       field.onChange(val);
-                                      if (val === "si" && creditFields.length === 0) {
-                                        appendCredit({ tipo: "", saldoOriginal: "", saldo: "", institucion: "", fechaInicio: "", fechaTermino: "" });
-                                      }
                                     }} 
                                     value={field.value || ""}
                                   >
@@ -3820,7 +3819,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
                             />
 
                             {/* Campos condicionales para créditos vigentes */}
-                            {form.watch("creditosVigentes") === "si" && (
+                            {client?.id && form.watch("creditosVigentes") === "si" && (
                               <div className="mt-4 space-y-4">
                                 <h4 className="text-md font-medium">Detalles de Créditos Vigentes</h4>
                                 {creditFields.map((field, index) => (
@@ -4034,7 +4033,7 @@ export default function ClientForm({ client, onSuccess, onPublicSubmit, submitLa
               <div className="cn-form-actions sticky bottom-0 z-10 rounded-t-lg px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] space-y-2" data-testid="profile-form-actions">
                 <div className="flex items-center justify-between gap-2">
                   <Button type="button" variant="ghost" className="h-9 px-2 text-xs text-muted-foreground" disabled={isLoading} onClick={()=>onSuccess?.()} data-testid="button-cancel">Salir sin cambios</Button>
-                  {hasNext && <Button type="submit" variant="outline" className="h-9 px-2 text-xs" disabled={isLoading} data-testid="button-submit-client">{isLoading ? "Guardando..." : "Guardar y salir"}</Button>}
+                  {hasNext && client?.id && <Button type="submit" variant="outline" className="h-9 px-2 text-xs" disabled={isLoading} data-testid="button-submit-client">{isLoading ? "Guardando..." : "Guardar y salir"}</Button>}
                 </div>
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2" data-testid="profile-step-actions">
                   <Button type="button" variant="outline" className="h-11 min-w-0 px-2" disabled={isLoading||!inFinancial} data-testid="profile-previous" onClick={()=>financialIndex>0 ? goSection("perfilamiento",financialSections[financialIndex-1].id) : goSection("datos-basicos")}>Anterior</Button>

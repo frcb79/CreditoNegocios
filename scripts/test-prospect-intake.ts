@@ -37,7 +37,7 @@ describe("Prospect self-service: HTTP → PostgreSQL transaction → advisor inb
     return result.body.path.split("/").pop();
   };
   const submit = (token: string, profile: any) => request(app).post("/api/public/prospect-completion/" + token).send({profile,acknowledgePrivacy:true,privacyVersion:notice.version});
-  const profile = (phone: string, more = {}) => ({type:"fisica",firstName:"Prospecto",phone,email:`prospect-${phone}@example.test`,...more});
+  const profile = (phone: string, more = {}) => ({type:"fisica",firstName:"Prospecto",lastName:"Sintético",phone,email:`prospect-${phone}@example.test`,rfc:"PECL900101"+phone.slice(-3),curp:"PECL900101HDFRRN09",street:"Calle QA",number:"1",postalCode:"02810",ingresoMensualPromedioComprobables:"10000",buroPersonaFisica:"no-disponible",atrasosDeudasBuro:"no",cuentaConGarantiaFisica:"sin-garantia",tieneAvalObligadoSolidarioFisica:"no",creditosVigentes:"si",...more});
   beforeAll(async () => {
     pg = await PGlite.create();
     const clientColumns = Object.entries(getTableColumns(clients)).map(([key, column]) =>
