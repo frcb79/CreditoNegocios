@@ -3,7 +3,7 @@ import {test} from "node:test";
 import {PGlite} from "@electric-sql/pglite";
 import {commercialPlanJobs,commercialBatchDate,commercialSendWindow} from "../shared/commercialMailSchedule";
 import {COMMERCIAL_MAIL_PLAN_SCHEMA_SQL,INSERT_COMMERCIAL_MAIL_PLAN_JOBS_SQL,LIST_COMMERCIAL_MAIL_PLANS_SQL} from "../server/commercialMailPlanSchema";
-import {COMMERCIAL_MAIL_DISPATCH_SCHEMA_SQL,DUE_COMMERCIAL_MAIL_SQL,CLAIM_COMMERCIAL_MAIL_SQL,EXPIRE_COMMERCIAL_MAIL_SQL,RECENT_COMMERCIAL_MAIL_ATTEMPTS_SQL} from "../server/commercialMailDispatchSchema";
+import {COMMERCIAL_MAIL_DISPATCH_SCHEMA_SQL,DUE_COMMERCIAL_MAIL_SQL,CLAIM_COMMERCIAL_MAIL_SQL,EXPIRE_COMMERCIAL_MAIL_SQL,RECENT_COMMERCIAL_MAIL_ATTEMPTS_SQL,PRIOR_RECOVERY_ATTEMPT_SQL} from "../server/commercialMailDispatchSchema";
 test("campaign plans retain immutable revision, unique jobs and cancelled history",async()=>{
   const pg=await PGlite.create();
   try{
@@ -48,4 +48,42 @@ test("39 recipients automatically split into four batches; weekends roll forward
  assert.equal(commercialBatchDate(new Date("2026-12-04T23:30:00Z"),0,1).toISOString(),"2026-12-07T15:00:00.000Z");
  assert.equal(commercialSendWindow(new Date("2026-12-05T15:00:00Z")),false);
  assert.equal(jobs.length,156);
+});
+
+test("recovery: confirmed later invitation delivery resolves only an older historical blocker",async()=>{
+  const pg=await PGlite.create();
+  try{
+    await pg.exec(`
+      CREATE TABLE public.broker_invitation_reminder_events(user_id varchar, reminder_day int, status varchar, last_error text, updated_at timestamptz, sent_at timestamptz, provider_message_id varchar);
+      CREATE TABLE public.resend_delivery_events(provider_message_id varchar,event_type varchar);
+      CREATE TABLE public.commercial_mail_dispatches(plan_id varchar,user_id varchar,step_day int,status varchar);
+      CREATE TABLE public.commercial_mail_plans(id varchar,draft_id varchar,revision int);
+      CREATE TABLE public.commercial_mail_draft_revisions(draft_id varchar,revision int,content jsonb);
+      INSERT INTO public.commercial_mail_plans VALUES('recovery','a',1),('newsletter','b',1);
+      INSERT INTO public.commercial_mail_draft_revisions VALUES('a',1,'{"audience":"pending_registration"}'),('b',1,'{"audience":"newsletter"}');
+      INSERT INTO public.broker_invitation_reminder_events VALUES
+        ('historical',3,'failed','inconsistent types deduced for parameter $3',now()-interval '30 days',NULL,NULL),
+        ('historical',7,'sent',NULL,now()-interval '26 days',now()-interval '26 days','delivered-7'),
+        ('unknown',3,'failed','Estado de envío no confirmado: transport',now()-interval '30 days',NULL,NULL),
+        ('unknown',7,'sent',NULL,now()-interval '26 days',now()-interval '26 days','accepted-only'),
+        ('claimed',3,'claimed',NULL,now()-interval '30 days',NULL,NULL),
+        ('same',25,'failed','known failure',now()-interval '30 days',NULL,NULL),
+        ('higher',29,'sent',NULL,now()-interval '26 days',now()-interval '26 days','higher-29'),
+        ('lateupdate',3,'failed','Estado de envío no confirmado: transport',now()-interval '20 days',NULL,NULL),
+        ('lateupdate',7,'sent',NULL,now()-interval '26 days',now()-interval '26 days','late-7'),
+        ('other',3,'failed','Estado de envío no confirmado: transport',now()-interval '30 days',NULL,NULL);
+      INSERT INTO public.resend_delivery_events VALUES('delivered-7','email.delivered'),('accepted-only','email.sent'),('late-7','email.delivered'),('higher-29','email.delivered');
+      INSERT INTO public.commercial_mail_dispatches VALUES
+        ('recovery','historical',25,'skipped'),('recovery','duplicate',25,'sent'),('recovery','uncertain',25,'uncertain'),
+        ('recovery','activeclaim',25,'claimed'),('newsletter','newsletterOnly',25,'sent');
+    `);
+    const blocked=async(id:string,day=25)=>(await pg.query(PRIOR_RECOVERY_ATTEMPT_SQL,[id,day])).rows.length>0;
+    assert.equal(await blocked("historical"),false,"later confirmed delivery permits a different, newer step");
+    assert.equal(await blocked("historical",3),true,"never retry exact failed step");
+    assert.equal(await blocked("historical",7),true,"never resend delivered step");
+    for(const id of ["unknown","claimed","same","higher","lateupdate","other","duplicate","uncertain","activeclaim"])assert.equal(await blocked(id),true,id);
+    for(const id of ["fresh","newsletterOnly"])assert.equal(await blocked(id),false,id);
+    await pg.exec("DELETE FROM public.resend_delivery_events WHERE provider_message_id='delivered-7'");
+    assert.equal(await blocked("historical"),true,"provider acceptance alone cannot clear a historical uncertain outcome");
+  }finally{await pg.close();}
 });

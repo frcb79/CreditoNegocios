@@ -6,7 +6,7 @@ import type {PoolClient} from "pg";
 import {commercialMailSchema} from "../shared/commercialMailDrafts";
 import {COMMERCIAL_MAIL_RECIPIENTS_SQL} from "./commercialMailRecipients";
 import {commercialMailDispatchSettings,commercialEmailHash,commercialUnsubscribeToken,renderCommercialMail} from "./commercialMailDispatchRender";
-import {CLAIM_COMMERCIAL_MAIL_SQL,DUE_COMMERCIAL_MAIL_SQL,EXPIRE_COMMERCIAL_MAIL_SQL,RECENT_COMMERCIAL_MAIL_ATTEMPTS_SQL} from "./commercialMailDispatchSchema";
+import {CLAIM_COMMERCIAL_MAIL_SQL,DUE_COMMERCIAL_MAIL_SQL,EXPIRE_COMMERCIAL_MAIL_SQL,RECENT_COMMERCIAL_MAIL_ATTEMPTS_SQL,PRIOR_RECOVERY_ATTEMPT_SQL} from "./commercialMailDispatchSchema";
 const mark=async(db:PoolClient,j:any,status:string,reason:string)=>db.query("INSERT INTO public.commercial_mail_dispatches(plan_id,user_id,step_day,status,reason) VALUES($1,$2,$3,$4,$5) ON CONFLICT(plan_id,user_id,step_day) DO NOTHING",[j.plan_id,j.user_id,j.step_day,status,reason]);
 async function eligible(db:PoolClient,j:any,audience:string){
   const rows=(await db.query(COMMERCIAL_MAIL_RECIPIENTS_SQL,[audience])).rows;
@@ -43,10 +43,7 @@ export async function runCommercialMailDispatch(){
         if(!parsed.success||!step){await mark(lock,j,"skipped","invalid_revision");stats.skipped++;continue;}
         const recovery=parsed.data.audience==="pending_registration";
         if(recovery){
-          const prior=await lock.query(`SELECT 1 FROM public.broker_invitation_reminder_events WHERE user_id=$1 AND
-              (reminder_day>=$2 AND status IN ('claimed','sent','failed') OR status='claimed' OR (status='failed' AND (last_error LIKE 'Estado de envío no confirmado:%' OR last_error ILIKE '%inconsistent types deduced for parameter $3%')))
-            UNION ALL SELECT 1 FROM public.commercial_mail_dispatches d JOIN public.commercial_mail_plans p ON p.id=d.plan_id JOIN public.commercial_mail_draft_revisions r ON r.draft_id=p.draft_id AND r.revision=p.revision
-              WHERE d.user_id=$1 AND d.step_day>=$2 AND r.content->>'audience'='pending_registration' AND d.status IN ('claimed','sent','uncertain') LIMIT 1`,[j.user_id,j.step_day]);
+          const prior=await lock.query(PRIOR_RECOVERY_ATTEMPT_SQL,[j.user_id,j.step_day]);
           if(prior.rowCount){await mark(lock,j,"skipped","recovery_already_attempted");stats.skipped++;continue;}
         }
         const user=await eligible(lock,j,parsed.data.audience);
