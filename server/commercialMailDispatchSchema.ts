@@ -58,3 +58,35 @@ ON CONFLICT(plan_id,user_id,step_day) DO NOTHING RETURNING plan_id
 `;
 
 export const RECENT_COMMERCIAL_MAIL_ATTEMPTS_SQL="SELECT count(*)::int AS n FROM public.commercial_mail_dispatches WHERE status IN ('claimed','sent','uncertain') AND claimed_at>now()-interval '30 minutes'";
+
+// An older ambiguous invitation must not permanently suppress a new recovery step
+// if a later, distinct reminder was positively delivered. Never retry the old
+// step, bypass live claims or ignore history at/after the intended recovery day.
+// Eligibility and the dispatch claim still enforce suppressions, opt-out and 24h spacing.
+export const PRIOR_RECOVERY_ATTEMPT_SQL = `
+SELECT 1 FROM public.broker_invitation_reminder_events r
+WHERE r.user_id=$1 AND (
+  (r.reminder_day >= $2 AND r.status IN ('claimed','sent','failed'))
+  OR r.status='claimed'
+  OR (
+    r.status='failed'
+    AND (r.last_error LIKE 'Estado de envío no confirmado:%'
+         OR r.last_error ILIKE '%inconsistent types deduced for parameter $3%')
+    AND NOT EXISTS (
+      SELECT 1 FROM public.broker_invitation_reminder_events later
+      JOIN public.resend_delivery_events e ON e.provider_message_id=later.provider_message_id
+      WHERE later.user_id=r.user_id
+        AND later.reminder_day>r.reminder_day AND later.reminder_day<$2
+        AND later.status='sent' AND later.sent_at>r.updated_at
+        AND e.event_type='email.delivered'
+    )
+  )
+)
+UNION ALL SELECT 1 FROM public.commercial_mail_dispatches d
+JOIN public.commercial_mail_plans p ON p.id=d.plan_id
+JOIN public.commercial_mail_draft_revisions rev ON rev.draft_id=p.draft_id AND rev.revision=p.revision
+WHERE d.user_id=$1 AND d.step_day >= $2
+  AND rev.content->>'audience'='pending_registration'
+  AND d.status IN ('claimed','sent','uncertain')
+LIMIT 1
+`;
